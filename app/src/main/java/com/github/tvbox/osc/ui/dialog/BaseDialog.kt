@@ -1,24 +1,29 @@
 package com.github.tvbox.osc.ui.dialog
 
-import android.app.Activity
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.activity.ComponentDialog
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.fbox.mobile.MobileSheets
+import com.github.tvbox.osc.R
 import com.github.tvbox.osc.base.findHostActivity
 import com.github.tvbox.osc.base.findScreenController
-import com.github.tvbox.osc.R
+import com.github.tvbox.osc.util.ScreenUtils
 import xyz.doikki.videoplayer.util.CutoutUtil
 
 open class BaseDialog : ComponentDialog {
     private var phoneSheetInstalled = false
+    private var tvDialogInstalled = false
+    internal var tvHeaderTitleView: TextView? = null
+    internal var tvHeaderDividerView: View? = null
     private var sheetLayout = ""
     var sheetLayoutName: String
         get() = sheetLayout
@@ -111,34 +116,97 @@ open class BaseDialog : ComponentDialog {
         super.show()
         hideSysBar()
         window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        if (ScreenUtils.isTv(context)) {
+            if (!tvDialogInstalled) {
+                MobileSheets.installTv(this)
+                tvDialogInstalled = true
+            } else {
+                MobileSheets.refreshTvHeader(this)
+            }
+            configureTvWindow()
+            return
+        }
         if (!phoneSheetInstalled) {
             com.fbox.mobile.MobileActions.installDialog(findViewById(android.R.id.content)!!, sheetLayout)
             MobileSheets.install(this)
             phoneSheetInstalled = true
         }
+        configureMobileWindow()
+    }
+
+    private fun configureMobileWindow() {
         val metrics = context.resources.displayMetrics
         val portrait = metrics.heightPixels > metrics.widthPixels
-        val win = window
-        if (win != null) {
-            if (portrait) {
-                win.setGravity(Gravity.BOTTOM)
-                win.setLayout(
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT
-                )
-                win.setWindowAnimations(R.style.MobileSheetBottomAnimation)
-            } else {
-                win.setGravity(Gravity.END or Gravity.TOP)
-                val panelWidth = Math.min(metrics.widthPixels, MobileSheets.dp(context, 380f))
-                win.setLayout(
-                    panelWidth,
-                    WindowManager.LayoutParams.MATCH_PARENT
-                )
-                win.setWindowAnimations(R.style.MobileSheetRightAnimation)
-            }
-            win.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            win.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        val win = window ?: return
+        if (portrait) {
+            win.setGravity(Gravity.BOTTOM)
+            win.setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT
+            )
+            win.setWindowAnimations(R.style.MobileSheetBottomAnimation)
+        } else {
+            win.setGravity(Gravity.END or Gravity.TOP)
+            val panelWidth = Math.min(metrics.widthPixels, MobileSheets.dp(context, 380f))
+            win.setLayout(
+                panelWidth,
+                WindowManager.LayoutParams.MATCH_PARENT
+            )
+            win.setWindowAnimations(R.style.MobileSheetRightAnimation)
         }
+        win.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        win.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+    }
+
+    private fun configureTvWindow() {
+        val win = window ?: return
+        val metrics = context.resources.displayMetrics
+        val content = findViewById<ViewGroup>(android.R.id.content)
+        val explicitWidth = clampExplicitTvWidth(content, metrics)
+        val windowWidth = if (explicitWidth > 0) {
+            WindowManager.LayoutParams.WRAP_CONTENT
+        } else {
+            defaultTvDialogWidth(metrics)
+        }
+        win.setGravity(Gravity.CENTER)
+        win.setLayout(windowWidth, WindowManager.LayoutParams.WRAP_CONTENT)
+        win.setWindowAnimations(0)
+        win.setBackgroundDrawableResource(android.R.color.transparent)
+        win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        val attrs = win.attributes
+        attrs.dimAmount = 0.6f
+        win.attributes = attrs
+        win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        content?.post {
+            if (isShowing && win.currentFocus == null) {
+                content.requestFocus()
+            }
+        }
+    }
+
+    private fun clampExplicitTvWidth(content: ViewGroup?, metrics: DisplayMetrics): Int {
+        val maxContentWidth = (metrics.widthPixels * 0.84f).toInt()
+        val clRoot = content?.findViewById<View>(R.id.cl_root)
+        val clp = clRoot?.layoutParams
+        if (clp != null && clp.width > 0) {
+            if (clp.width > maxContentWidth) {
+                clp.width = maxContentWidth
+                clRoot.layoutParams = clp
+            }
+            return clp.width
+        }
+        return -1
+    }
+
+    private fun defaultTvDialogWidth(metrics: DisplayMetrics): Int {
+        val isWide = sheetLayout in WIDE_TV_LAYOUTS
+        val fraction = if (isWide) 0.66f else 0.54f
+        val minDp = if (isWide) 480f else 420f
+        val maxFraction = if (isWide) 0.82f else 0.72f
+        val target = (metrics.widthPixels * fraction).toInt()
+        val maxPx = maxOf(1, (metrics.widthPixels * maxFraction).toInt())
+        val minPx = minOf(maxPx, MobileSheets.dp(context, minDp))
+        return target.coerceIn(minPx, maxPx)
     }
 
     private fun isContextInvalid(): Boolean {
@@ -160,5 +228,19 @@ open class BaseDialog : ComponentDialog {
             uiOptions = uiOptions or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             window?.decorView?.systemUiVisibility = uiOptions
         }
+    }
+
+    companion object {
+        private val WIDE_TV_LAYOUTS = setOf(
+            "dialog_episode",
+            "dialog_api",
+            "dialog_grid_filter",
+            "dialog_quick_search",
+            "dialog_cast",
+            "dialog_subtitle",
+            "dialog_danmu_setting",
+            "dialog_search_danmu",
+            "dialog_search_subtitle"
+        )
     }
 }

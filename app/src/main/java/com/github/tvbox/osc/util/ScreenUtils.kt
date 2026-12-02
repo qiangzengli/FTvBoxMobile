@@ -4,11 +4,14 @@ import android.app.Activity
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Context.UI_MODE_SERVICE
+import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.telephony.TelephonyManager
 import android.util.DisplayMetrics
 
 object ScreenUtils {
+
+    private const val FEATURE_LEANBACK_ONLY = "android.software.leanback_only"
+    private const val FEATURE_PC = "android.hardware.type.pc"
 
     @JvmStatic
     fun getSqrt(activity: Activity): Double {
@@ -20,19 +23,91 @@ object ScreenUtils {
         return Math.sqrt(x + y)
     }
 
-    private fun checkScreenLayoutIsTv(context: Context): Boolean {
-        return (context.resources.configuration.screenLayout and Configuration.SCREENLAYOUT_SIZE_MASK) > Configuration.SCREENLAYOUT_SIZE_LARGE
-    }
-
-    private fun checkIsPhone(context: Context): Boolean {
-        val telephonyManager = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager ?: return false
-        return telephonyManager.phoneType != TelephonyManager.PHONE_TYPE_NONE
-    }
-
     @JvmStatic
-    fun isTv(context: Context): Boolean {
-        val uiModeManager = context.getSystemService(UI_MODE_SERVICE) as? UiModeManager
-        return (uiModeManager != null && uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) ||
-                (checkScreenLayoutIsTv(context) && !checkIsPhone(context))
+    fun isTv(context: Context?): Boolean {
+        if (context == null) return false
+        val uiModeManagerType = try {
+            (context.getSystemService(UI_MODE_SERVICE) as? UiModeManager)?.currentModeType
+        } catch (_: Throwable) {
+            null
+        }
+        val config = try {
+            context.resources?.configuration
+        } catch (_: Throwable) {
+            null
+        }
+        val pm = try {
+            context.packageManager
+        } catch (_: Throwable) {
+            null
+        }
+        val hasFeature = { name: String ->
+            try {
+                pm?.hasSystemFeature(name) == true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+        return detectTv(
+            uiModeManagerType = uiModeManagerType,
+            configUiMode = config?.uiMode ?: Configuration.UI_MODE_TYPE_UNDEFINED,
+            configTouchscreen = config?.touchscreen ?: Configuration.TOUCHSCREEN_UNDEFINED,
+            configNavigation = config?.navigation ?: Configuration.NAVIGATION_UNDEFINED,
+            hasTelevisionFeature = hasFeature(PackageManager.FEATURE_TELEVISION),
+            hasLeanbackFeature = hasFeature(PackageManager.FEATURE_LEANBACK),
+            hasLeanbackOnlyFeature = hasFeature(FEATURE_LEANBACK_ONLY),
+            hasTouchscreenFeature = hasFeature(PackageManager.FEATURE_TOUCHSCREEN),
+            hasWatchFeature = hasFeature(PackageManager.FEATURE_WATCH),
+            hasAutomotiveFeature = hasFeature(PackageManager.FEATURE_AUTOMOTIVE),
+            hasPcFeature = hasFeature(FEATURE_PC),
+            hasTelephonyFeature = hasFeature(PackageManager.FEATURE_TELEPHONY)
+        )
+    }
+
+    internal fun detectTv(
+        uiModeManagerType: Int?,
+        configUiMode: Int,
+        configTouchscreen: Int,
+        configNavigation: Int,
+        hasTelevisionFeature: Boolean,
+        hasLeanbackFeature: Boolean,
+        hasLeanbackOnlyFeature: Boolean,
+        hasTouchscreenFeature: Boolean,
+        hasWatchFeature: Boolean,
+        hasAutomotiveFeature: Boolean,
+        hasPcFeature: Boolean,
+        hasTelephonyFeature: Boolean
+    ): Boolean {
+        val configModeType = configUiMode and Configuration.UI_MODE_TYPE_MASK
+        if (uiModeManagerType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            configModeType == Configuration.UI_MODE_TYPE_TELEVISION
+        ) {
+            return true
+        }
+        if (uiModeManagerType == Configuration.UI_MODE_TYPE_WATCH ||
+            uiModeManagerType == Configuration.UI_MODE_TYPE_CAR ||
+            configModeType == Configuration.UI_MODE_TYPE_WATCH ||
+            configModeType == Configuration.UI_MODE_TYPE_CAR ||
+            hasWatchFeature ||
+            hasAutomotiveFeature ||
+            hasPcFeature
+        ) {
+            return false
+        }
+        if (hasTelevisionFeature || hasLeanbackOnlyFeature) {
+            return true
+        }
+        if (hasLeanbackFeature && !hasTouchscreenFeature) {
+            return true
+        }
+        // Generic AOSP TV boxes without Leanback/UI_MODE_TYPE_TELEVISION lack touchscreen and telephony
+        // while reporting TOUCHSCREEN_NOTOUCH or NAVIGATION_DPAD.
+        if (!hasTouchscreenFeature && !hasTelephonyFeature &&
+            (configTouchscreen == Configuration.TOUCHSCREEN_NOTOUCH ||
+                configNavigation == Configuration.NAVIGATION_DPAD)
+        ) {
+            return true
+        }
+        return false
     }
 }

@@ -38,6 +38,7 @@ import com.github.tvbox.osc.callback.EmptyCallback
 import com.github.tvbox.osc.callback.LoadingCallback
 import com.github.tvbox.osc.ui.activity.MainActivity
 import com.github.tvbox.osc.ui.activity.LiveScreen
+import com.github.tvbox.osc.util.ScreenUtils
 import com.kingja.loadsir.core.LoadService
 import com.kingja.loadsir.core.LoadSir
 import me.jessyan.autosize.AutoSizeCompat
@@ -66,6 +67,7 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
     override val viewModelStore = ViewModelStore()
     private val sections = mutableListOf<ScreenSection>()
     private val launchers = mutableListOf<ActivityResultLauncher<*>>()
+    private val legacyCallbacks = mutableMapOf<String, (Int, Int, Intent?) -> Unit>()
     private var nextResultKey = 0
     private var nextSectionKey = 0
     private var pendingRequests = Bundle()
@@ -84,23 +86,47 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
     val windowManager get() = hostActivity.windowManager
     val application get() = hostActivity.application
     val currentFocus get() = contentView.findFocus()
-    var requestedOrientation: Int = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    private var orientationInitialized = false
+    var requestedOrientation: Int = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         set(value) {
-            field = value
-            if (hostActivity.currentScreen === this) hostActivity.requestedOrientation = value
+            val effective = if (mContext != null && ScreenUtils.isTv(this) && isPortraitOrientation(value)) {
+                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            } else {
+                value
+            }
+            orientationInitialized = true
+            field = effective
+            if (::hostActivity.isInitialized && hostActivity.currentScreen === this) {
+                hostActivity.requestedOrientation = effective
+            }
         }
 
     fun attach(host: MainActivity, id: String, arguments: Bundle, savedState: Bundle?) {
         hostActivity = host
         entryId = id
         attachBaseContext(host)
+        val isTv = ScreenUtils.isTv(host)
+        if (isTv && (host.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) != Configuration.UI_MODE_TYPE_TELEVISION) {
+            applyOverrideConfiguration(Configuration().apply {
+                fontScale = 0f
+                uiMode = Configuration.UI_MODE_TYPE_TELEVISION
+            })
+        }
         mContext = this
         intent = Intent().putExtras(arguments)
         pendingRequests = savedState?.getBundle("pending_requests") ?: Bundle()
         sectionStates = savedState?.getBundle("sections") ?: Bundle()
         legacyLauncher = registerLegacyResult("screen") { request, code, data -> onActivityResult(request, code, data) }
         fullscreen = this is LiveScreen
-        if (fullscreen) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (!orientationInitialized) {
+            requestedOrientation = when {
+                isTv -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                fullscreen -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+        } else if (fullscreen) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
         onCreate(savedState)
         registry.currentState = Lifecycle.State.CREATED
     }
@@ -115,7 +141,9 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
             )
         }
         init()
-        com.fbox.mobile.MobileActions.installScreen(contentView)
+        if (!ScreenUtils.isTv(this)) {
+            com.fbox.mobile.MobileActions.installScreen(contentView)
+        }
         contentView.findViewById<View>(R.id.mobileSearchBack)?.setOnClickListener { onBackPressed() }
     }
 
@@ -130,6 +158,13 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
         requestedOrientation = requestedOrientation
         hideSysBar()
         sections.toList().forEach { it.resume() }
+        if (ScreenUtils.isTv(this)) {
+            contentView.post {
+                if (!isDestroyed && hostActivity.currentScreen === this && contentView.findFocus() == null) {
+                    contentView.requestFocus()
+                }
+            }
+        }
     }
     open fun onPause() {
         sections.toList().forEach { it.pause() }
@@ -198,6 +233,7 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
     }
 
     internal fun registerLegacyResult(key: String, callback: (Int, Int, Intent?) -> Unit): ActivityResultLauncher<Intent> {
+        legacyCallbacks[key] = callback
         val launcher = hostActivity.activityResultRegistry.register(entryId + ":legacy:" + key, ActivityResultContracts.StartActivityForResult()) { result ->
             dispatchResult { callback(pendingRequests.getInt(key), result.resultCode, result.data) }
         }
@@ -206,8 +242,22 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
     }
 
     internal fun launchLegacyResult(key: String, launcher: ActivityResultLauncher<Intent>, intent: Intent, requestCode: Int) {
+        pendingRequests.remove(KEY_INTERNAL_RESULT_TARGET)
         pendingRequests.putInt(key, requestCode)
+        if (hostActivity.isInternalScreenIntent(intent)) {
+            pendingRequests.putString(KEY_INTERNAL_RESULT_TARGET, key)
+            if (hostActivity.openScreenIntent(intent)) return
+            pendingRequests.remove(KEY_INTERNAL_RESULT_TARGET)
+        }
         launcher.launch(intent)
+    }
+
+    internal fun deliverInternalResult(resultCode: Int, data: Intent?) {
+        val key = pendingRequests.getString(KEY_INTERNAL_RESULT_TARGET) ?: return
+        pendingRequests.remove(KEY_INTERNAL_RESULT_TARGET)
+        val requestCode = pendingRequests.getInt(key)
+        val callback = legacyCallbacks[key] ?: return
+        dispatchResult { callback(requestCode, resultCode, data) }
     }
 
     override fun <I, O> registerForActivityResult(contract: ActivityResultContract<I, O>, callback: ActivityResultCallback<O>): ActivityResultLauncher<I> =
@@ -233,12 +283,22 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
         startActivity(Intent(this, clazz).apply { if (bundle != null) putExtras(bundle) })
     }
 
-    fun isPhonePortrait() = super.getResources().configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    fun isPhonePortrait(): Boolean = !ScreenUtils.isTv(this) &&
+        super.getResources().configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+
     fun setPhoneFullscreen(value: Boolean) { fullscreen = value; hideSysBar() }
+
+    private fun isPortraitOrientation(orientation: Int): Boolean =
+        orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT ||
+            orientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT ||
+            orientation == ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT ||
+            orientation == ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+
     open fun hideSysBar() {
         if (hostActivity.currentScreen !== this) return
-        CutoutUtil.adaptCutoutAboveAndroidP(hostActivity, fullscreen)
-        if (fullscreen) {
+        val immersive = fullscreen || ScreenUtils.isTv(this)
+        CutoutUtil.adaptCutoutAboveAndroidP(hostActivity, immersive)
+        if (immersive) {
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
                 View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -291,5 +351,8 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
         }
         if (globalWp != null) window.setBackgroundDrawable(globalWp) else window.setBackgroundDrawableResource(R.drawable.app_bg)
     }
-    companion object { private var globalWp: BitmapDrawable? = null }
+    companion object {
+        private const val KEY_INTERNAL_RESULT_TARGET = "__internal_result_target__"
+        private var globalWp: BitmapDrawable? = null
+    }
 }

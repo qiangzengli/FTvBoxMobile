@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.core.widget.NestedScrollView
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.ui.dialog.BaseDialog
+import com.github.tvbox.osc.util.ScreenUtils
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -33,6 +34,10 @@ object MobileSheets {
 
     @JvmStatic
     fun install(dialog: BaseDialog) {
+        if (ScreenUtils.isTv(dialog.context)) {
+            installTv(dialog)
+            return
+        }
         val context = dialog.context
         val window = dialog.window ?: return
         val host = dialog.findViewById<ViewGroup>(android.R.id.content) ?: return
@@ -40,42 +45,14 @@ object MobileSheets {
         val body = host.getChildAt(0)
 
         val sheetTitle = dialog.sheetTitle ?: dialog.getSheetTitle()
-        val input = body.findViewById<EditText>(R.id.input)
-        val submit = body.findViewById<View>(R.id.inputSubmit)
-        if (input != null && submit != null && body.findViewById<View>(R.id.mobileApiActions) == null) {
-            input.setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_SEARCH || action == EditorInfo.IME_ACTION_DONE || action == EditorInfo.IME_ACTION_GO) {
-                    hideKeyboard(input)
-                    submit.performClick()
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-        val footer = body.findViewById<View>(R.id.mobileApiActions)
-        if (footer != null) {
-            (footer.parent as? ViewGroup)?.removeView(footer)
-        }
+        wireImeSubmit(body)
+        val footer = detachFooter(body)
         host.removeView(body)
 
         val metrics = context.resources.displayMetrics
         val portrait = metrics.heightPixels > metrics.widthPixels
 
-        val sheet = object : LinearLayout(context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                if (portrait) {
-                    var available = (resources.displayMetrics.heightPixels * 0.85f).toInt()
-                    if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
-                        available = min(available, MeasureSpec.getSize(heightMeasureSpec))
-                    }
-                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST))
-                } else {
-                    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-                }
-            }
-        }
-        sheet.orientation = LinearLayout.VERTICAL
+        val sheet = createBoundedSheet(context, portrait)
         sheet.setPadding(dp(context, 18f), dp(context, if (portrait) 6f else 14f), dp(context, 18f), dp(context, 16f))
         sheet.setBackgroundResource(if (portrait) R.drawable.mobile_sheet_port else R.drawable.mobile_sheet_land)
 
@@ -97,15 +74,8 @@ object MobileSheets {
         header.gravity = Gravity.CENTER_VERTICAL
         val headerHeight = dp(context, 48f)
 
-        val title = TextView(context)
-        title.text = sheetTitle
-        title.textSize = 17f
-        title.typeface = Typeface.DEFAULT_BOLD
-        title.setTextColor(0xFFF0F4FA.toInt())
-        title.maxLines = 1
-        title.ellipsize = TextUtils.TruncateAt.END
-        val titleParams = LinearLayout.LayoutParams(0, -2, 1f)
-        header.addView(title, titleParams)
+        val title = createTitleView(context, sheetTitle, 17f)
+        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
 
         val closeFrame = FrameLayout(context)
         closeFrame.contentDescription = "关闭弹窗"
@@ -114,8 +84,7 @@ object MobileSheets {
         val closeIcon = ImageView(context)
         closeIcon.setImageResource(R.drawable.ic_sheet_close)
         val iconSize = dp(context, 18f)
-        val iconParams = FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER)
-        closeVisual.addView(closeIcon, iconParams)
+        closeVisual.addView(closeIcon, FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER))
         val closeSize = dp(context, 34f)
         closeFrame.addView(closeVisual, FrameLayout.LayoutParams(closeSize, closeSize, Gravity.CENTER))
         closeFrame.setOnClickListener { dialog.cancel() }
@@ -137,30 +106,14 @@ object MobileSheets {
             installHorizontalDragDismiss(header, sheet, dialog)
         }
 
-        body.setBackgroundColor(Color.TRANSPARENT)
-        // Compose owns its scroll containers and needs the sheet's finite height.
-        // A NestedScrollView measures its child with an unbounded height instead.
-        val bodyHost = if (body is ComposeView) {
-            body
-        } else {
-            NestedScrollView(context).apply {
-                isFillViewport = true
-                clipToPadding = false
-                addView(body, FrameLayout.LayoutParams(-1, -1))
-            }
-        }
+        val bodyHost = wrapBodyHost(context, body, fillViewportHeight = true)
         val bodyParams = if (portrait) {
             LinearLayout.LayoutParams(-1, -2, 1f)
         } else {
             LinearLayout.LayoutParams(-1, 0, 1f)
         }
         sheet.addView(bodyHost, bodyParams)
-
-        if (footer != null) {
-            val footerParams = LinearLayout.LayoutParams(-1, -2)
-            footerParams.topMargin = dp(context, 10f)
-            sheet.addView(footer, footerParams)
-        }
+        attachFooter(context, sheet, footer, topMarginDp = 10f)
 
         val sheetHeight = if (portrait) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
         host.addView(sheet, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, sheetHeight))
@@ -172,6 +125,141 @@ object MobileSheets {
         window.attributes = attrs
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.setCanceledOnTouchOutside(true)
+    }
+
+    @JvmStatic
+    fun installTv(dialog: BaseDialog) {
+        val context = dialog.context
+        val host = dialog.findViewById<ViewGroup>(android.R.id.content) ?: return
+        if (host.childCount == 0) return
+        val body = host.getChildAt(0)
+
+        val dialogTitle = dialog.sheetTitle ?: dialog.getSheetTitle()
+        wireImeSubmit(body)
+        val footer = detachFooter(body)
+        host.removeView(body)
+
+        val panel = createBoundedSheet(context, boundedHeight = true)
+        panel.setPadding(dp(context, 20f), dp(context, 16f), dp(context, 20f), dp(context, 16f))
+        panel.setBackgroundResource(R.drawable.tv_dialog_bg)
+        panel.isFocusable = false
+
+        val title = createTitleView(context, dialogTitle, 18f)
+        val titleParams = LinearLayout.LayoutParams(-1, -2)
+        panel.addView(title, titleParams)
+
+        val divider = View(context)
+        divider.setBackgroundColor(0x18FFFFFF)
+        val divParams = LinearLayout.LayoutParams(-1, dp(context, 1f))
+        divParams.topMargin = dp(context, 10f)
+        divParams.bottomMargin = dp(context, 12f)
+        panel.addView(divider, divParams)
+
+        dialog.tvHeaderTitleView = title
+        dialog.tvHeaderDividerView = divider
+        updateTvHeaderVisibility(title, divider, dialogTitle)
+
+        val bodyHost = wrapBodyHost(context, body, fillViewportHeight = false)
+        panel.addView(bodyHost, LinearLayout.LayoutParams(-1, -2, 1f))
+        attachFooter(context, panel, footer, topMarginDp = 12f)
+
+        host.addView(panel, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    @JvmStatic
+    fun refreshTvHeader(dialog: BaseDialog) {
+        val dialogTitle = dialog.sheetTitle ?: dialog.getSheetTitle()
+        val title = dialog.tvHeaderTitleView ?: return
+        val divider = dialog.tvHeaderDividerView
+        title.text = dialogTitle
+        updateTvHeaderVisibility(title, divider, dialogTitle)
+    }
+
+    private fun updateTvHeaderVisibility(title: TextView, divider: View?, text: CharSequence) {
+        val visible = if (text.isNotEmpty()) View.VISIBLE else View.GONE
+        title.visibility = visible
+        divider?.visibility = visible
+    }
+
+    private fun createBoundedSheet(context: Context, boundedHeight: Boolean): LinearLayout {
+        val sheet = object : LinearLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                if (boundedHeight) {
+                    var available = (resources.displayMetrics.heightPixels * 0.85f).toInt()
+                    if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                        available = min(available, MeasureSpec.getSize(heightMeasureSpec))
+                    }
+                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST))
+                } else {
+                    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                }
+            }
+        }
+        sheet.orientation = LinearLayout.VERTICAL
+        return sheet
+    }
+
+    private fun wireImeSubmit(body: View) {
+        val input = body.findViewById<EditText>(R.id.input)
+        val submit = body.findViewById<View>(R.id.inputSubmit)
+        if (input != null && submit != null && body.findViewById<View>(R.id.mobileApiActions) == null) {
+            input.setOnEditorActionListener { _, action, _ ->
+                if (action == EditorInfo.IME_ACTION_SEARCH || action == EditorInfo.IME_ACTION_DONE || action == EditorInfo.IME_ACTION_GO) {
+                    hideKeyboard(input)
+                    submit.performClick()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    private fun detachFooter(body: View): View? {
+        val footer = body.findViewById<View>(R.id.mobileApiActions)
+        if (footer != null) {
+            (footer.parent as? ViewGroup)?.removeView(footer)
+        }
+        return footer
+    }
+
+    private fun attachFooter(context: Context, container: LinearLayout, footer: View?, topMarginDp: Float) {
+        if (footer != null) {
+            val footerParams = LinearLayout.LayoutParams(-1, -2)
+            footerParams.topMargin = dp(context, topMarginDp)
+            container.addView(footer, footerParams)
+        }
+    }
+
+    private fun createTitleView(context: Context, text: CharSequence, textSizeSp: Float): TextView {
+        return TextView(context).apply {
+            this.text = text
+            textSize = textSizeSp
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFFF0F4FA.toInt())
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+    }
+
+    private fun wrapBodyHost(context: Context, body: View, fillViewportHeight: Boolean): View {
+        body.setBackgroundColor(Color.TRANSPARENT)
+        // Compose owns its scroll containers and needs the container's finite height.
+        // A NestedScrollView measures its child with an unbounded height instead.
+        return if (body is ComposeView) {
+            body
+        } else {
+            NestedScrollView(context).apply {
+                isFillViewport = true
+                clipToPadding = false
+                isFocusable = false
+                descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+                addView(
+                    body,
+                    FrameLayout.LayoutParams(-1, if (fillViewportHeight) -1 else -2)
+                )
+            }
+        }
     }
 
     private fun installVerticalDragDismiss(touchArea: View, sheet: View, dialog: BaseDialog) {
@@ -239,6 +327,8 @@ object MobileSheets {
         button.setTextColor(0xFFEFF3F8.toInt())
         button.textSize = 14f
         button.gravity = Gravity.CENTER
+        button.isFocusable = true
+        button.isClickable = true
         button.setPadding(dp(context, 14f), dp(context, 6f), dp(context, 14f), dp(context, 6f))
         button.minHeight = dp(context, 48f)
         button.setBackgroundResource(R.drawable.mobile_surface)

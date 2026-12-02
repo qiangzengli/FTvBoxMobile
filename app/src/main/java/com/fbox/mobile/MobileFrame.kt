@@ -8,11 +8,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.base.ScreenController
 import com.github.tvbox.osc.ui.activity.*
+import com.github.tvbox.osc.util.ScreenUtils
 
 /** The app shell is owned entirely by Compose; content controllers never add navigation bars. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -24,11 +26,17 @@ fun MobileFrame(
     onBack: () -> Unit,
     content: @Composable (Modifier) -> Unit
 ) {
+    val context = LocalContext.current
+    val isTv = ScreenUtils.isTv(screen ?: context)
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFFAEC6FF),
         background = Color(0xFF10131A),
         surface = Color(0xFF171C26),
     )) {
+        if (isTv) {
+            content(Modifier.fillMaxSize())
+            return@MaterialTheme
+        }
         val fullscreen = screen?.fullscreen == true
         val roots = listOf("home", "search", "live", "setting")
         Scaffold(

@@ -16,8 +16,13 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -45,13 +50,15 @@ fun MobileIconAction(
         state = rememberTooltipState(),
         modifier = modifier
     ) {
+        var focused by remember { mutableStateOf(false) }
         val shape = RoundedCornerShape(10.dp)
         IconButton(
             onClick = onClick,
             enabled = enabled,
             modifier = Modifier.size(48.dp).clip(shape)
-                .background(Color(0xFF1A2232))
-                .border(1.dp, Color(0x22FFFFFF), shape)
+                .onFocusChanged { focused = it.isFocused }
+                .background(if (focused) Color(0xFF263B5E) else Color(0xFF1A2232))
+                .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFF00C2FF) else Color(0x22FFFFFF), shape)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val color = if (enabled) tint else tint.copy(alpha = 0.38f)

@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.*
@@ -70,35 +71,38 @@ class MainActivity : AppCompatActivity() {
             val nav = rememberNavController()
             DisposableEffect(nav) {
                 navigation = nav
+                nav.enableOnBackPressed(false)
                 onDispose { if (navigation === nav) navigation = null }
             }
             val entry by nav.currentBackStackEntryAsState()
-            BackHandler { currentScreen?.onBackPressed() ?: finish() }
             MobileFrame(
                 screen = currentScreen,
                 route = entry?.destination?.route?.substringBefore('?') ?: "home",
                 onNavigate = { route -> navigate(route, Bundle(), tab = true) },
                 onBack = { currentScreen?.onBackPressed() }
             ) { modifier ->
-                NavHost(navController = nav, startDestination = initialRoute, modifier = modifier) {
-                    factories.forEach { (name, factory) ->
-                        composable(
-                            route = name + "?request={request}",
-                            arguments = listOf(navArgument("request") { type = NavType.StringType; defaultValue = "root" })
-                        ) { backStackEntry ->
-                            val screen = remember(backStackEntry.id) { controller(backStackEntry, factory) }
-                            AndroidView(
-                                modifier = Modifier.fillMaxSize(),
-                                factory = {
-                                    (screen.contentView.parent as? ViewGroup)?.removeView(screen.contentView)
-                                    screen.contentView.setViewTreeLifecycleOwner(screen)
-                                    screen.contentView.setViewTreeViewModelStoreOwner(screen)
-                                    screen.contentView.setViewTreeSavedStateRegistryOwner(backStackEntry)
-                                    screen.contentView
-                                }
-                            )
+                Box(modifier) {
+                    NavHost(navController = nav, startDestination = initialRoute, modifier = Modifier.fillMaxSize()) {
+                        factories.forEach { (name, factory) ->
+                            composable(
+                                route = name + "?request={request}",
+                                arguments = listOf(navArgument("request") { type = NavType.StringType; defaultValue = "root" })
+                            ) { backStackEntry ->
+                                val screen = remember(backStackEntry.id) { controller(backStackEntry, factory) }
+                                AndroidView(
+                                    modifier = Modifier.fillMaxSize(),
+                                    factory = {
+                                        (screen.contentView.parent as? ViewGroup)?.removeView(screen.contentView)
+                                        screen.contentView.setViewTreeLifecycleOwner(screen)
+                                        screen.contentView.setViewTreeViewModelStoreOwner(screen)
+                                        screen.contentView.setViewTreeSavedStateRegistryOwner(backStackEntry)
+                                        screen.contentView
+                                    }
+                                )
+                            }
                         }
                     }
+                    BackHandler { currentScreen?.onBackPressed() ?: finish() }
                 }
             }
         }
@@ -121,7 +125,16 @@ class MainActivity : AppCompatActivity() {
             if (screen.isDestroyed) return@LifecycleEventObserver
             when (event) {
                 Lifecycle.Event.ON_START -> screen.onStart()
-                Lifecycle.Event.ON_RESUME -> { currentScreen = screen; screen.onResume() }
+                Lifecycle.Event.ON_RESUME -> {
+                    currentScreen = screen
+                    screen.onResume()
+                    entry.savedStateHandle.remove<Bundle>("screen_result")?.let { result ->
+                        val code = result.getInt("code", android.app.Activity.RESULT_CANCELED)
+                        @Suppress("DEPRECATION")
+                        val data = result.getParcelable<Intent>("data")
+                        screen.deliverInternalResult(code, data)
+                    }
+                }
                 Lifecycle.Event.ON_PAUSE -> screen.onPause()
                 Lifecycle.Event.ON_STOP -> screen.onStop()
                 Lifecycle.Event.ON_DESTROY -> {
@@ -161,6 +174,11 @@ class MainActivity : AppCompatActivity() {
         if (nav.currentBackStackEntry?.arguments?.getString("request") != request) {
             payloads.remove<Bundle>(request)
         }
+    }
+
+    fun isInternalScreenIntent(intent: Intent): Boolean {
+        val className = intent.getStringExtra(ScreenIntents.EXTRA_SCREEN) ?: intent.component?.className ?: return false
+        return classes.containsKey(className)
     }
 
     fun openScreenIntent(intent: Intent): Boolean {

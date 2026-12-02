@@ -14,6 +14,7 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.TooltipCompat
 import androidx.core.widget.TextViewCompat
 import com.github.tvbox.osc.R
+import com.github.tvbox.osc.util.ScreenUtils
 
 /** Compact actions keep the original View, text state and controller listeners. */
 object MobileActions {
@@ -109,6 +110,7 @@ object MobileActions {
     }
 
     fun installScreen(root: View) {
+        if (ScreenUtils.isTv(root.context)) return
         if (root.findViewById<View>(R.id.tvChangeSource) != null) {
             bind(root, R.id.tvPlay, R.drawable.ic_action_play, "播放", "播放")
             bind(root, R.id.tvQuickSearch, R.drawable.icon_search, "快速搜索", "快搜")
@@ -144,6 +146,7 @@ object MobileActions {
     }
 
     fun installDialog(root: View, layout: String) {
+        if (ScreenUtils.isTv(root.context)) return
         when (layout) {
             "dialog_api" -> {
                 bind(root, R.id.mobilePasteApi, R.drawable.ic_action_paste, "粘贴点播地址")
