@@ -7,6 +7,7 @@ import android.animation.IntEvaluator
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -24,6 +25,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.NonNull
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.DiffUtil
@@ -340,6 +342,7 @@ class HomeScreen : ScreenController() {
     }
 
     private var skipNextUpdate = false
+    private var pendingHomeSort: (() -> Unit)? = null
 
     private fun initViewModel() {
         sourceViewModel = ViewModelProvider(this).get(SourceViewModel::class.java)
@@ -354,28 +357,37 @@ class HomeScreen : ScreenController() {
             if (absXml != null && absXml.sourceKey != null && loadingSourceKey != null && loadingSourceKey != absXml.sourceKey) {
                 return@Observer
             }
-            val home = ApiConfig.get().getHomeSourceBean()
-            showSuccess()
-            clearHomePages()
-            val homeKey = home?.key ?: ""
-            val sortList = absXml?.classes?.sortList
-            val newSortData: List<MovieSort.SortData> = if (sortList != null) {
-                DefaultConfig.adjustSort(homeKey, sortList, true)
-            } else {
-                DefaultConfig.adjustSort(homeKey, ArrayList(), true)
-            }
-            updateSortData(newSortData)
-            initViewPager(absXml)
-            updateHomeRec(absXml)
-            if (home != null && !home.name.isNullOrEmpty()) {
-                tvName?.text = home.name
-            }
-            tvName?.clearAnimation()
-            homeSortLoading = false
-            loadingSourceKey = null
-            previousHomeName = null
-            previousHomeSource = null
+            pendingHomeSort = { renderHomeSort(absXml) }
+            renderPendingHomeSort()
         })
+    }
+
+    private fun renderPendingHomeSort() {
+        // The pager keeps the layouts selected when its pages are inflated.
+        if (lifecycle.currentState != Lifecycle.State.RESUMED) return
+        if (!isPhonePortrait() && !ScreenUtils.isTv(this)) return
+        val render = pendingHomeSort ?: return
+        pendingHomeSort = null
+        render()
+    }
+
+    private fun renderHomeSort(absXml: AbsSortXml?) {
+        val home = ApiConfig.get().getHomeSourceBean()
+        showSuccess()
+        clearHomePages()
+        val homeKey = home?.key ?: ""
+        val sortList = absXml?.classes?.sortList ?: ArrayList()
+        updateSortData(DefaultConfig.adjustSort(homeKey, sortList, true))
+        initViewPager(absXml)
+        updateHomeRec(absXml)
+        if (home != null && !home.name.isNullOrEmpty()) {
+            tvName?.text = home.name
+        }
+        tvName?.clearAnimation()
+        homeSortLoading = false
+        loadingSourceKey = null
+        previousHomeName = null
+        previousHomeSource = null
     }
 
     private var dataInitOk = false
@@ -502,6 +514,7 @@ class HomeScreen : ScreenController() {
     }
 
     private fun loadHomeSort(keepCurrentContent: Boolean) {
+        pendingHomeSort = null
         val home = ApiConfig.get().getHomeSourceBean()
         homeSortLoading = keepCurrentContent
         if (keepCurrentContent && home != null && !home.name.isNullOrEmpty()) {
@@ -667,12 +680,18 @@ class HomeScreen : ScreenController() {
 
     override fun onResume() {
         super.onResume()
+        renderPendingHomeSort()
         refreshTopInfoTextSize()
         mHandler.removeCallbacks(refreshTopInfoTextSizeRunnable)
         mHandler.postDelayed(refreshTopInfoTextSizeRunnable, 350)
         mHandler.removeCallbacks(refreshTopLayoutRunnable)
         mHandler.postDelayed(refreshTopLayoutRunnable, 450)
         mHandler.post(mRunnable)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        renderPendingHomeSort()
     }
 
     override fun onPause() {
@@ -993,6 +1012,7 @@ class HomeScreen : ScreenController() {
     }
 
     private fun cancelHomeSortLoading() {
+        pendingHomeSort = null
         homeSortLoading = false
         loadingSourceKey = null
         tvName?.clearAnimation()
