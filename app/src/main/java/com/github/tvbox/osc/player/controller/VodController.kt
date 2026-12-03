@@ -32,6 +32,7 @@ import com.chad.library.adapter.base.BaseQuickAdapter
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.base.App
+import com.github.tvbox.osc.base.findScreenController
 import com.github.tvbox.osc.bean.IJKCode
 import com.github.tvbox.osc.bean.ParseBean
 import com.github.tvbox.osc.bean.SourceBean
@@ -656,7 +657,7 @@ class VodController(context: Context) : BaseController(context) {
                         defaultPos = p
                     }
                 }
-                val act = mActivity ?: return@setOnTvLongClickListener true
+                val act = dialogContext()
                 val dialog = SelectDialog<Int>(act)
                 dialog.setTip("请选择播放器")
                 dialog.setAdapter(object : SelectDialogAdapter.SelectDialogInterface<Int> {
@@ -887,8 +888,14 @@ class VodController(context: Context) : BaseController(context) {
         mSeekBar?.nextFocusDownId = R.id.seekBar
     }
 
+    private fun dialogContext(): Context {
+        return context.findScreenController()
+            ?: (mActivity as? com.github.tvbox.osc.ui.activity.MainActivity)?.currentScreen
+            ?: context
+    }
+
     private fun showSkipTimeDialog(key: String, title: String) {
-        val activity = mActivity ?: return
+        val activity = dialogContext()
         val config = mPlayerConfig ?: return
         val dialog = com.github.tvbox.osc.ui.dialog.BaseDialog(activity)
         dialog.setTitle("${title}设置")
@@ -1053,7 +1060,7 @@ class VodController(context: Context) : BaseController(context) {
             val scaleType = mPlayerConfig?.getInt("sc") ?: 0
             val scales = ArrayList<Int>()
             for (i in 0..5) scales.add(i)
-            val act = mActivity ?: return
+            val act = dialogContext()
             val dialog = SelectDialog<Int>(act)
             dialog.setTip("请选择画面尺寸")
             dialog.setAdapter(object : SelectDialogAdapter.SelectDialogInterface<Int> {
@@ -1094,7 +1101,7 @@ class VodController(context: Context) : BaseController(context) {
             val speedOptions = floatArrayOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f)
             for (value in speedOptions) speeds.add(value)
             val defaultPos = speeds.indexOf(speed)
-            val act = mActivity ?: return
+            val act = dialogContext()
             val dialog = SelectDialog<Float>(act)
             dialog.setTip("请选择播放倍速")
             dialog.setAdapter(object : SelectDialogAdapter.SelectDialogInterface<Float> {

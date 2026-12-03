@@ -104,43 +104,37 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_vertical"
                 android:focusable="false"
-                android:onClick="divLoadEpgLeft"
                 android:orientation="vertical"
-                android:visibility="gone"
-                tools:ignore="UsingOnClickInXml">
+                android:visibility="gone">
 
                 <TextView
                     android:id="@+id/tv_arrow0"
                     android:layout_width="22dp"
                     android:layout_height="match_parent"
                     android:gravity="center"
-                    android:onClick="divLoadEpgLeft"
                     android:paddingBottom="5dp"
                     android:shadowColor="#CC000000"
                     android:shadowDx="5.0"
                     android:shadowRadius="5.0"
                     android:text="@string/_more_"
                     android:textColor="@color/color_FFFFFF"
-                    android:textStyle="bold"
-                    tools:ignore="UsingOnClickInXml" />
+                    android:textStyle="bold" />
 
                 <ImageView
                     android:id="@+id/iv_arrow2"
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:gravity="center|left"
-                    android:onClick="divLoadEpgLeft"
                     android:paddingLeft="-5dp"
                     android:paddingTop="5dp"
                     android:src="@drawable/scrollviewleft"
-                    tools:ignore="RtlHardcoded,RtlSymmetry,UsingOnClickInXml" />
+                    tools:ignore="RtlHardcoded,RtlSymmetry" />
 
                 <TextView
                     android:id="@+id/tv_arrow3"
                     android:layout_width="22dp"
                     android:layout_height="match_parent"
                     android:gravity="center"
-                    android:onClick="divLoadEpgLeft"
                     android:paddingTop="5dp"
                     android:shadowColor="#CC000000"
                     android:shadowDx="5.0"
@@ -185,7 +179,6 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_vertical"
                 android:focusable="false"
-                android:onClick="divLoadEpgRight"
                 android:orientation="vertical">
 
                 <TextView
@@ -193,7 +186,6 @@
                     android:layout_width="22dp"
                     android:layout_height="match_parent"
                     android:gravity="center"
-                    android:onClick="divLoadEpgRight"
                     android:paddingBottom="5dp"
                     android:shadowColor="#CC000000"
                     android:shadowDx="5.0"
@@ -209,7 +201,6 @@
                     android:layout_gravity="center"
                     android:layout_marginLeft="1dp"
                     android:gravity="center|left"
-                    android:onClick="divLoadEpgRight"
                     android:paddingTop="5dp"
                     android:src="@drawable/scrollview" />
 
@@ -218,7 +209,6 @@
                     android:layout_width="22dp"
                     android:layout_height="match_parent"
                     android:gravity="center"
-                    android:onClick="divLoadEpgRight"
                     android:paddingTop="5dp"
                     android:shadowColor="#CC000000"
                     android:shadowDx="5.0"

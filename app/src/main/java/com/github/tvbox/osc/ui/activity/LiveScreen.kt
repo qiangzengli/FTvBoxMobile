@@ -311,6 +311,14 @@ class LiveScreen : ScreenController() {
         divLoadEpgDivider = findViewById(R.id.divLoadEpgDivider)
         divLoadEpgleft = findViewById(R.id.divLoadEpgleft)
         divEpg = findViewById(R.id.divEPG)
+        divLoadEpg?.setOnClickListener { v -> divLoadEpgRight(v) }
+        intArrayOf(R.id.tv_arrow, R.id.iv_arrow, R.id.tv_arrow2).forEach { id ->
+            findViewById<View>(id)?.setOnClickListener { v -> divLoadEpgRight(v) }
+        }
+        divLoadEpgleft?.setOnClickListener { v -> divLoadEpgLeft(v) }
+        intArrayOf(R.id.tv_arrow0, R.id.iv_arrow2, R.id.tv_arrow3).forEach { id ->
+            findViewById<View>(id)?.setOnClickListener { v -> divLoadEpgLeft(v) }
+        }
 
         // 右上角图片旋转
         objectAnimator = ObjectAnimator.ofFloat(iv_circle_bg, "rotation", 360.0f).apply {
