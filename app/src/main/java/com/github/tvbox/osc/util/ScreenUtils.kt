@@ -31,6 +31,9 @@ object ScreenUtils {
         } catch (_: Throwable) {
             null
         }
+        if (uiModeManagerType == Configuration.UI_MODE_TYPE_TELEVISION) {
+            return true
+        }
         val config = try {
             context.resources?.configuration
         } catch (_: Throwable) {

@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
+import com.github.tvbox.osc.base.ScreenController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -187,6 +188,39 @@ class ScreenUtilsTest {
             Configuration.UI_MODE_TYPE_TELEVISION or Configuration.UI_MODE_NIGHT_NO,
             dayOverride.uiMode
         )
+    }
+
+    @Test
+    fun screenControllerMetricsNeverTreatTvAsPhonePortrait() {
+        assertFalse(ScreenController.computeIsPhonePortrait(isTv = true, orientation = Configuration.ORIENTATION_PORTRAIT))
+        assertFalse(ScreenController.computeIsPhonePortrait(isTv = true, orientation = Configuration.ORIENTATION_LANDSCAPE))
+        assertTrue(ScreenController.computeIsPhonePortrait(isTv = false, orientation = Configuration.ORIENTATION_PORTRAIT))
+        assertFalse(ScreenController.computeIsPhonePortrait(isTv = false, orientation = Configuration.ORIENTATION_LANDSCAPE))
+
+        assertTrue(ScreenController.computeIsBaseOnWidth(isPhonePortrait = false, widthPx = 1920, heightPx = 1080))
+        assertEquals(1280f, ScreenController.computeSizeInDp(isPhonePortrait = false, baseOnWidth = true))
+        assertEquals(720f, ScreenController.computeSizeInDp(isPhonePortrait = false, baseOnWidth = false))
+        assertEquals(392f, ScreenController.computeSizeInDp(isPhonePortrait = true, baseOnWidth = true))
+    }
+
+    @Test
+    fun isTvDoesNotRecurseWhenResourcesDelegatesBackToIsTv() {
+        var depth = 0
+        val reentrantContext: Context = object : ContextWrapper(null) {
+            override fun getSystemService(name: String): Any? = null
+            override fun getPackageManager(): PackageManager? = null
+            override fun getResources(): Resources? {
+                depth++
+                if (depth == 1) {
+                    // Simulate ScreenController.getResources() -> AutoSize -> ScreenUtils.isTv()
+                    assertFalse(ScreenUtils.isTv(this))
+                }
+                check(depth <= 2) { "Infinite recursion in ScreenUtils.isTv" }
+                return null
+            }
+        }
+        assertFalse(ScreenUtils.isTv(reentrantContext))
+        assertEquals(2, depth)
     }
 
     private fun detect(
