@@ -2050,18 +2050,28 @@ class LiveScreen : ScreenController() {
             mHandler.post(mHideChannelListRun)
         }
         if (tvRightSettingLayout?.visibility == View.INVISIBLE) {
+            if (liveSettingGroupList.isEmpty()) {
+                initLiveSettingGroupList()
+            }
+            // 重新载入默认状态
+            ApiConfig.get().refreshLiveApiHistoryItems()
+            loadCurrentSourceList()
+            val visibleGroups = getVisibleLiveSettingGroupList()
+            if (visibleGroups.isEmpty()) {
+                Toast.makeText(this, "请先配置直播源", Toast.LENGTH_SHORT).show()
+                return
+            }
             if (ScreenUtils.isTv(this)) {
                 ll_epg?.visibility = View.GONE
             }
             mHandler.removeCallbacks(mFocusAndShowSettingGroup)
             mHandler.removeCallbacks(mHideSettingLayoutRun)
-            // 重新载入默认状态
-            ApiConfig.get().refreshLiveApiHistoryItems()
-            loadCurrentSourceList()
-            liveSettingGroupAdapter?.setNewData(getVisibleLiveSettingGroupList())
+            liveSettingGroupAdapter?.setNewData(visibleGroups)
             liveSettingGroupAdapter?.setSelectedGroupIndex(-1)
             val settingGroupIndex = getDefaultSettingGroupIndex()
-            selectSettingGroup(settingGroupIndex, false)
+            if (settingGroupIndex >= 0) {
+                selectSettingGroup(settingGroupIndex, false)
+            }
             val settingGroupPosition = liveSettingGroupAdapter?.findPositionByGroupIndex(settingGroupIndex) ?: 0
             mSettingGroupView?.scrollToPosition(if (settingGroupPosition < 0) 0 else settingGroupPosition)
             var settingItemIndex = currentLiveChannelItem?.getSourceIndex() ?: 0
@@ -2080,9 +2090,10 @@ class LiveScreen : ScreenController() {
 
     private fun focusSelectedSettingGroup() {
         val groupAdapter = liveSettingGroupAdapter ?: return
+        if (groupAdapter.data.isEmpty()) return
         val selectedGroupIndex = groupAdapter.getSelectedGroupIndex().takeIf { it >= 0 } ?: getDefaultSettingGroupIndex()
-        val position = groupAdapter.findPositionByGroupIndex(selectedGroupIndex).let { if (it >= 0) it else 0 }
-        if (groupAdapter.data.isEmpty() || position >= groupAdapter.data.size) return
+        if (selectedGroupIndex < 0) return
+        val position = groupAdapter.findPositionByGroupIndex(selectedGroupIndex).let { if (it in groupAdapter.data.indices) it else 0 }
         groupAdapter.setFocusedGroupIndex(selectedGroupIndex)
         liveSettingItemAdapter?.setFocusedItemIndex(-1)
         mSettingItemView?.clearFocus()
@@ -3015,7 +3026,10 @@ class LiveScreen : ScreenController() {
 
     private fun getDefaultSettingGroupIndex(): Int {
         if (hasCurrentLiveChannelSource()) return 0
-        return if (liveSettingGroupList.size > 6) 6 else 0
+        val visible = getVisibleLiveSettingGroupList()
+        return visible.firstOrNull { it.getGroupIndex() == 6 }?.getGroupIndex()
+            ?: visible.firstOrNull()?.getGroupIndex()
+            ?: -1
     }
 
     private fun getVisibleLiveSettingGroupList(): ArrayList<LiveSettingGroup> {
@@ -3032,11 +3046,13 @@ class LiveScreen : ScreenController() {
     private fun initLiveSettingGroupList() {
         liveSettingGroupList = ApiConfig.get().getLiveSettingGroupList().toMutableList()
         if (liveSettingGroupList.size < 7) return
-        liveSettingGroupList[3].getLiveSettingItems()?.get(Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 1))?.setItemSelected(true)
-        liveSettingGroupList[4].getLiveSettingItems()?.get(0)?.setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_TIME, false))
-        liveSettingGroupList[4].getLiveSettingItems()?.get(1)?.setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false))
-        liveSettingGroupList[4].getLiveSettingItems()?.get(2)?.setItemSelected(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false))
-        liveSettingGroupList[4].getLiveSettingItems()?.get(3)?.setItemSelected(Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false))
+        liveSettingGroupList[3].getLiveSettingItems()?.getOrNull(Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 1))?.setItemSelected(true)
+        liveSettingGroupList[4].getLiveSettingItems()?.let { g4Items ->
+            g4Items.getOrNull(0)?.setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_TIME, false))
+            g4Items.getOrNull(1)?.setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false))
+            g4Items.getOrNull(2)?.setItemSelected(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false))
+            g4Items.getOrNull(3)?.setItemSelected(Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false))
+        }
         val liveGroupIndex = ApiConfig.getLiveGroupIndex()
         val g5Items = liveSettingGroupList[5].getLiveSettingItems()
         if (g5Items != null && liveGroupIndex >= 0 && liveGroupIndex < g5Items.size) {
@@ -3045,6 +3061,7 @@ class LiveScreen : ScreenController() {
     }
 
     private fun loadCurrentSourceList() {
+        if (liveSettingGroupList.isEmpty()) return
         val liveSettingItemList = ArrayList<LiveSettingItem>()
         val currentSourceNames = currentLiveChannelItem?.getChannelSourceNames()
         if (currentSourceNames != null) {
