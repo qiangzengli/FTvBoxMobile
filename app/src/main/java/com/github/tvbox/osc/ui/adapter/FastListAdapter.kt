@@ -1,5 +1,6 @@
 package com.github.tvbox.osc.ui.adapter
 
+import android.graphics.Color
 import android.graphics.Typeface
 import android.text.TextUtils
 import android.view.ViewGroup
@@ -26,8 +27,9 @@ class FastListAdapter : BaseQuickAdapter<String, BaseViewHolder>(R.layout.item_m
         if (parent == null) return
         for (i in 0 until parent.childCount) {
             val child = parent.getChildAt(i)
-            if (child is TextView) {
-                updateSelection(child, child.text.toString())
+            val textView = child as? TextView ?: child.findViewById(R.id.tvSearchWord)
+            if (textView != null) {
+                updateSelection(textView, textView.text.toString())
             }
         }
     }
@@ -36,5 +38,6 @@ class FastListAdapter : BaseQuickAdapter<String, BaseViewHolder>(R.layout.item_m
         val selected = TextUtils.equals(item, selectedName)
         textView.isSelected = selected
         textView.setTypeface(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        textView.setTextColor(if (selected) Color.WHITE else 0xFFE6EAF2.toInt())
     }
 }

@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="@dimen/vs_12">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/vs_15"
+            android:layout_weight="34"
+            android:background="@drawable/mobile_surface"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="@dimen/vs_14">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="扫码推送配置"
+                android:textColor="#E6EAF2"
+                android:textSize="@dimen/ts_20"
+                android:textStyle="bold" />
+
+            <FrameLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/vs_12"
+                android:background="@android:color/white"
+                android:padding="6dp">
+
+                <ImageView
+                    android:id="@+id/ivQRCode"
+                    android:layout_width="@dimen/vs_150"
+                    android:layout_height="@dimen/vs_150"
+                    android:contentDescription="配置推送二维码"
+                    android:scaleType="fitCenter" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvAddress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/vs_12"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.2"
+                android:text="手机扫码或浏览器访问"
+                android:textColor="#C4CFE2"
+                android:textSize="@dimen/ts_18" />
+
+            <TextView
+                android:id="@+id/storagePermission"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="66"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/vs_6"
+                android:text="点播订阅"
+                android:textColor="#E6EAF2"
+                android:textSize="@dimen/ts_20"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/input"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/vs_50"
+                android:background="@drawable/mobile_input"
+                android:focusable="true"
+                android:hint="输入或推送点播配置地址"
+                android:imeOptions="actionNext|flagNoExtractUi"
+                android:inputType="textUri"
+                android:paddingStart="@dimen/vs_12"
+                android:paddingEnd="@dimen/vs_12"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#A6B1C5"
+                android:textSize="@dimen/ts_20" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/vs_8"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/mobilePasteApi"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/vs_45"
+                    android:layout_marginEnd="@dimen/vs_8"
+                    android:layout_weight="1"
+                    android:background="@drawable/mobile_surface"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="粘贴地址"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/ts_20" />
+
+                <TextView
+                    android:id="@+id/inputSubmit"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/vs_45"
+                    android:layout_weight="1"
+                    android:background="@drawable/mobile_surface"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="选择本地文件"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/ts_20" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/vs_14"
+                android:layout_marginBottom="@dimen/vs_6"
+                android:text="直播订阅"
+                android:textColor="#E6EAF2"
+                android:textSize="@dimen/ts_20"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/inputLive"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/vs_50"
+                android:background="@drawable/mobile_input"
+                android:focusable="true"
+                android:hint="留空时使用点播配置"
+                android:imeOptions="actionDone|flagNoExtractUi"
+                android:inputType="textUri"
+                android:paddingStart="@dimen/vs_12"
+                android:paddingEnd="@dimen/vs_12"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#A6B1C5"
+                android:textSize="@dimen/ts_20" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/vs_8"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/mobilePasteLive"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/vs_45"
+                    android:layout_marginEnd="@dimen/vs_8"
+                    android:layout_weight="1"
+                    android:background="@drawable/mobile_surface"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="粘贴直播"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/ts_20" />
+
+                <TextView
+                    android:id="@+id/inputSubmitLive"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/vs_45"
+                    android:layout_weight="1"
+                    android:background="@drawable/mobile_surface"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="选择直播文件"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/ts_20" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/apiHistory"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/vs_45"
+                android:layout_marginTop="@dimen/vs_10"
+                android:background="@drawable/mobile_surface"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="直播配置历史"
+                android:textColor="#FFFFFF"
+                android:textSize="@dimen/ts_20" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/mobileApiActions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/vs_14"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/mobileCancelApi"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/vs_48"
+            android:layout_marginEnd="@dimen/vs_10"
+            android:layout_weight="1"
+            android:background="@drawable/mobile_surface"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="取消"
+            android:textColor="#FFFFFF"
+            android:textSize="@dimen/ts_22" />
+
+        <TextView
+            android:id="@+id/inputConfirm"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/vs_48"
+            android:layout_weight="1"
+            android:background="@drawable/mobile_accent"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="保存并更新"
+            android:textColor="#FFFFFF"
+            android:textSize="@dimen/ts_22"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

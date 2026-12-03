@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/vs_50"
+    android:layout_marginBottom="@dimen/vs_6"
+    android:background="@drawable/mobile_surface"
+    android:clickable="true"
+    android:focusable="true"
+    android:focusableInTouchMode="false"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/vs_15"
+    android:paddingEnd="@dimen/vs_15">
+
+    <TextView
+        android:id="@+id/tvType"
+        android:layout_width="@dimen/vs_60"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:singleLine="true"
+        android:textColor="#AEC6FF"
+        android:textSize="@dimen/ts_20" />
+
+    <TextView
+        android:id="@+id/tvName"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:ellipsize="middle"
+        android:gravity="center_vertical"
+        android:singleLine="true"
+        android:textColor="@android:color/white"
+        android:textSize="@dimen/ts_22" />
+
+    <TextView
+        android:id="@+id/tvInfo"
+        android:layout_width="@dimen/vs_150"
+        android:layout_height="match_parent"
+        android:ellipsize="end"
+        android:gravity="center_vertical|end"
+        android:singleLine="true"
+        android:textColor="@color/color_CCFFFFFF"
+        android:textSize="@dimen/ts_18" />
+</LinearLayout>

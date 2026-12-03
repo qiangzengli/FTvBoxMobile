@@ -147,8 +147,9 @@ class SettingsScreen : ScreenController() {
                 KeyEvent.KEYCODE_0 -> {
                     mHandler.removeCallbacks(mDevModeRun)
                     devMode += "0"
-                    mHandler.postDelayed(mDevModeRun, 200)
+                    mHandler.postDelayed(mDevModeRun, 800)
                     if (devMode.length >= 4) {
+                        devMode = ""
                         callback?.onChange()
                     }
                 }

@@ -12,6 +12,10 @@ import com.chad.library.adapter.base.BaseQuickAdapter
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.base.ScreenController
 import com.github.tvbox.osc.ui.adapter.LocalFileAdapter
+import com.github.tvbox.osc.util.ScreenUtils
+import com.hjq.permissions.OnPermissionCallback
+import com.hjq.permissions.Permission
+import com.hjq.permissions.XXPermissions
 import com.owen.tvrecyclerview.widget.TvRecyclerView
 import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
 import me.jessyan.autosize.utils.AutoSizeUtils
@@ -75,6 +79,17 @@ class LocalFileScreen : ScreenController() {
             files.add(dir.parentFile!!)
         }
         val children = dir.listFiles()
+        if (children == null && ScreenUtils.isTv(this) && !XXPermissions.isGranted(this, Permission.Group.STORAGE)) {
+            XXPermissions.with(this)
+                .permission(Permission.Group.STORAGE)
+                .request(object : OnPermissionCallback {
+                    override fun onGranted(permissions: List<String>, all: Boolean) {
+                        if (all && !isFinishing && !isDestroyed) loadDir(dir)
+                    }
+
+                    override fun onDenied(permissions: List<String>, never: Boolean) {}
+                })
+        }
         if (children != null) {
             files.addAll(Arrays.asList(*children))
         }

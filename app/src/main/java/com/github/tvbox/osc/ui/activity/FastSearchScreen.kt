@@ -33,6 +33,7 @@ import com.github.tvbox.osc.ui.adapter.SearchWordAdapter
 import com.github.tvbox.osc.util.FastClickCheckUtil
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.HistoryHelper
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.util.SearchHelper
 import com.github.tvbox.osc.viewmodel.SourceViewModel
 import com.lzy.okgo.OkGo
@@ -121,14 +122,19 @@ class FastSearchScreen : ScreenController() {
 
     private fun initView() {
         EventBus.getDefault().register(this)
+        val isTv = ScreenUtils.isTv(this)
         llLayout = findViewById(R.id.llLayout)
         mSearchTitle = findViewById(R.id.mSearchTitle)
         mGridView = findViewById(R.id.mGridView)
         mGridViewWord = findViewById(R.id.mGridViewWord)
         mGridViewFilter = findViewById(R.id.mGridViewFilter)
+        if (isTv) {
+            findViewById<View>(R.id.mobileSearchBack)?.visibility = View.GONE
+        }
 
         mGridViewWord?.setHasFixedSize(true)
-        mGridViewWord?.layoutManager = V7LinearLayoutManager(this.mContext, if (isPhonePortrait()) 0 else 1, false)
+        // Phone uses a 52dp top chip strip in both portrait and landscape; TV uses a vertical sidebar.
+        mGridViewWord?.layoutManager = V7LinearLayoutManager(this.mContext, if (isTv) 1 else 0, false)
         spListAdapter = FastListAdapter()
         mGridViewWord?.adapter = spListAdapter
 
@@ -151,11 +157,39 @@ class FastSearchScreen : ScreenController() {
             }
         })
         mGridViewWord?.setOnInBorderKeyEventListener { direction, _ ->
-            direction == View.FOCUS_UP
+            if (!isTv) {
+                return@setOnInBorderKeyEventListener direction == View.FOCUS_UP
+            }
+            when (direction) {
+                View.FOCUS_UP -> {
+                    if ((searchWordAdapter?.itemCount ?: 0) > 0) {
+                        focusGridFirstOrSelected(mGridViewWordFenci)
+                    }
+                    true
+                }
+                View.FOCUS_RIGHT -> {
+                    val activeGrid = if (mGridViewFilter?.visibility == View.VISIBLE) mGridViewFilter else mGridView
+                    if ((activeGrid?.adapter?.itemCount ?: 0) > 0) {
+                        focusGridFirstOrSelected(activeGrid)
+                    }
+                    true
+                }
+                View.FOCUS_LEFT, View.FOCUS_DOWN -> true
+                else -> false
+            }
         }
 
+        val spanCount = if (Hawk.get(HawkConfig.SEARCH_VIEW, 0) == 0) {
+            1
+        } else if (isTv) {
+            4
+        } else if (isPhonePortrait()) {
+            3
+        } else {
+            4
+        }
         mGridView?.setHasFixedSize(true)
-        mGridView?.layoutManager = V7GridLayoutManager(this.mContext, if (Hawk.get(HawkConfig.SEARCH_VIEW, 0) == 0) 1 else if (isPhonePortrait()) 3 else 4)
+        mGridView?.layoutManager = V7GridLayoutManager(this.mContext, spanCount)
 
         searchAdapter = FastSearchAdapter()
         mGridView?.adapter = searchAdapter
@@ -170,6 +204,25 @@ class FastSearchScreen : ScreenController() {
 
             override fun onItemClick(parent: TvRecyclerView, itemView: View?, position: Int) {}
         })
+        if (isTv) {
+            mGridView?.setOnInBorderKeyEventListener { direction, _ ->
+                when (direction) {
+                    View.FOCUS_LEFT -> {
+                        focusGridFirstOrSelected(mGridViewWord)
+                        true
+                    }
+                    View.FOCUS_UP -> {
+                        if ((searchWordAdapter?.itemCount ?: 0) > 0) {
+                            focusGridFirstOrSelected(mGridViewWordFenci)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    else -> false
+                }
+            }
+        }
 
         searchAdapter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, view, position ->
             FastClickCheckUtil.check(view)
@@ -179,7 +232,7 @@ class FastSearchScreen : ScreenController() {
             }
         }
 
-        mGridViewFilter?.layoutManager = V7GridLayoutManager(this.mContext, if (Hawk.get(HawkConfig.SEARCH_VIEW, 0) == 0) 1 else if (isPhonePortrait()) 3 else 4)
+        mGridViewFilter?.layoutManager = V7GridLayoutManager(this.mContext, spanCount)
         searchAdapterFilter = FastSearchAdapter()
         mGridViewFilter?.adapter = searchAdapterFilter
         mGridViewFilter?.setOnItemListener(object : TvRecyclerView.OnItemListener {
@@ -193,6 +246,25 @@ class FastSearchScreen : ScreenController() {
 
             override fun onItemClick(parent: TvRecyclerView, itemView: View?, position: Int) {}
         })
+        if (isTv) {
+            mGridViewFilter?.setOnInBorderKeyEventListener { direction, _ ->
+                when (direction) {
+                    View.FOCUS_LEFT -> {
+                        focusGridFirstOrSelected(mGridViewWord)
+                        true
+                    }
+                    View.FOCUS_UP -> {
+                        if ((searchWordAdapter?.itemCount ?: 0) > 0) {
+                            focusGridFirstOrSelected(mGridViewWordFenci)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    else -> false
+                }
+            }
+        }
         searchAdapterFilter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, view, position ->
             FastClickCheckUtil.check(view)
             val video = searchAdapterFilter?.data?.getOrNull(position)
@@ -208,11 +280,32 @@ class FastSearchScreen : ScreenController() {
         mGridViewWordFenci = findViewById(R.id.mGridViewWordFenci)
         mGridViewWordFenci?.adapter = searchWordAdapter
         mGridViewWordFenci?.layoutManager = V7LinearLayoutManager(this.mContext, 0, false)
+        if (isTv) {
+            mGridViewWordFenci?.setOnInBorderKeyEventListener { direction, _ ->
+                if (direction == View.FOCUS_DOWN) {
+                    focusGridFirstOrSelected(mGridViewWord)
+                    true
+                } else {
+                    false
+                }
+            }
+        }
         searchWordAdapter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, _, position ->
             val str = searchWordAdapter?.data?.getOrNull(position)
             if (str != null) search(str)
         }
         searchWordAdapter?.setNewData(ArrayList())
+    }
+
+    private fun focusGridFirstOrSelected(grid: TvRecyclerView?) {
+        if (grid == null) return
+        val target = grid.layoutManager?.findViewByPosition(grid.selectedPosition.coerceAtLeast(0))
+            ?: grid.getChildAt(0)
+        if (target != null) {
+            target.requestFocus()
+        } else {
+            grid.requestFocus()
+        }
     }
 
     private fun setPosterFocusScale(itemView: View?, focused: Boolean) {

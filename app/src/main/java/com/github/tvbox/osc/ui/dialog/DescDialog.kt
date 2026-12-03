@@ -18,7 +18,10 @@ class DescDialog(context: Context) : BaseDialog(context) {
         val composeView = ComposeView(context).apply {
             setContent {
                 MaterialTheme(colorScheme = darkColorScheme()) {
-                    DescDialogContent(describe = describeText)
+                    DescDialogContent(
+                        describe = describeText,
+                        onClose = { dismiss() }
+                    )
                 }
             }
         }

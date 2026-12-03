@@ -2,6 +2,7 @@ package com.github.tvbox.osc.ui.compose
 
 import com.fbox.mobile.MobileIconAction
 import com.github.tvbox.osc.R
+import com.github.tvbox.osc.util.ScreenUtils
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,13 +21,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -44,7 +48,15 @@ fun DanmuApiDialogContent(
     onSubmitClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isTv = ScreenUtils.isTv(LocalContext.current)
     var text by remember { mutableStateOf(initialValue) }
+    val saveFocus = remember { FocusRequester() }
+
+    LaunchedEffect(isTv) {
+        if (isTv) {
+            runCatching { saveFocus.requestFocus() }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -52,12 +64,14 @@ fun DanmuApiDialogContent(
             .background(Color.Transparent)
             .padding(15.dp)
     ) {
-        Text(
-            text = "弹幕地址",
-            color = Color(0xFFFFFFFF),
-            fontSize = 16.sp,
-            modifier = Modifier.padding(bottom = 10.dp)
-        )
+        if (!isTv) {
+            Text(
+                text = "弹幕地址",
+                color = Color(0xFFFFFFFF),
+                fontSize = 16.sp,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
+        }
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
@@ -76,7 +90,7 @@ fun DanmuApiDialogContent(
                 unfocusedTextColor = Color.White,
                 focusedContainerColor = Color(0xFF131822),
                 unfocusedContainerColor = Color(0xFF131822),
-                focusedBorderColor = Color(0xFF00C2FF),
+                focusedBorderColor = TvFocusedBorder,
                 unfocusedBorderColor = Color(0x22FFFFFF)
             ),
             modifier = Modifier
@@ -84,11 +98,28 @@ fun DanmuApiDialogContent(
                 .height(56.dp)
         )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
         ) {
-            MobileIconAction(R.drawable.ic_action_reset, "恢复默认弹幕地址", onDefaultClick, caption = "默认")
-            MobileIconAction(R.drawable.ic_action_save, "保存弹幕地址", { onSubmitClick(text.trim()) }, caption = "保存")
+            if (isTv) {
+                TvFocusActionButton(
+                    text = "恢复默认",
+                    onClick = onDefaultClick,
+                    contentDescription = "恢复默认弹幕地址"
+                )
+                TvFocusActionButton(
+                    text = "保存",
+                    onClick = { onSubmitClick(text.trim()) },
+                    accent = true,
+                    focusRequester = saveFocus,
+                    contentDescription = "保存弹幕地址"
+                )
+            } else {
+                MobileIconAction(R.drawable.ic_action_reset, "恢复默认弹幕地址", onDefaultClick, caption = "默认")
+                MobileIconAction(R.drawable.ic_action_save, "保存弹幕地址", { onSubmitClick(text.trim()) }, caption = "保存")
+            }
         }
     }
 }

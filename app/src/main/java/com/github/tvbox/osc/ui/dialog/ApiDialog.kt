@@ -7,13 +7,19 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import com.fbox.mobile.MobileSheets
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.event.RefreshEvent
+import com.github.tvbox.osc.event.ServerEvent
+import com.github.tvbox.osc.server.ControlManager
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter
+import com.github.tvbox.osc.ui.tv.QRCodeGen
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.HistoryHelper
+import com.github.tvbox.osc.util.ScreenUtils
 import com.orhanobut.hawk.Hawk
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
@@ -41,6 +47,13 @@ class ApiDialog(context: Context) : BaseDialog(context) {
         }
     }
 
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    fun server(event: ServerEvent) {
+        if (event.type == ServerEvent.SERVER_SUCCESS && ScreenUtils.isTv(context)) {
+            updateTvQrCode()
+        }
+    }
+
     init {
         setContentView(R.layout.dialog_api)
         setCanceledOnTouchOutside(false)
@@ -50,6 +63,11 @@ class ApiDialog(context: Context) : BaseDialog(context) {
 
         inputApi.setText(Hawk.get(HawkConfig.API_URL, ""))
         inputApiLive.setText(Hawk.get(HawkConfig.LIVE_API_URL, Hawk.get(HawkConfig.API_URL, "")))
+
+        if (ScreenUtils.isTv(context)) {
+            configureTvInputs()
+            updateTvQrCode()
+        }
 
         findViewById<View>(R.id.inputSubmit).setOnClickListener {
             listener?.onLocalConfig(false)
@@ -113,6 +131,40 @@ class ApiDialog(context: Context) : BaseDialog(context) {
                 && event != null
                 && event.action == KeyEvent.ACTION_UP
                 && event.keyCode == KeyEvent.KEYCODE_ENTER
+    }
+
+    private fun configureTvInputs() {
+        for (edit in arrayOf(inputApi, inputApiLive)) {
+            edit.showSoftInputOnFocus = false
+            edit.setOnClickListener {
+                edit.showSoftInputOnFocus = true
+                edit.requestFocus()
+                val imm = edit.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+        findViewById<View>(R.id.inputSubmit)?.post {
+            findViewById<View>(R.id.inputSubmit)?.requestFocus()
+        }
+    }
+
+    private fun updateTvQrCode() {
+        val qrView = findViewById<ImageView>(R.id.ivQRCode) ?: return
+        val addrView = findViewById<TextView>(R.id.tvAddress) ?: return
+        qrView.visibility = View.VISIBLE
+        addrView.visibility = View.VISIBLE
+        ControlManager.get().startServer()
+        val address = ControlManager.get().getAddress(false)
+        addrView.text = if (address.isNotEmpty()) {
+            "扫码或浏览器访问\n$address"
+        } else {
+            "本地服务启动中..."
+        }
+        if (address.isNotEmpty()) {
+            val size = context.resources.getDimensionPixelSize(R.dimen.vs_160).takeIf { it > 0 }
+                ?: MobileSheets.dp(context, 140f)
+            qrView.setImageBitmap(QRCodeGen.generateBitmap(address, size, size))
+        }
     }
 
     private fun focusConfirm() {

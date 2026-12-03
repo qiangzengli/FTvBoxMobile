@@ -25,7 +25,8 @@ class RemoteDialog(context: Context) : BaseDialog(context) {
                 MaterialTheme(colorScheme = darkColorScheme()) {
                     RemoteDialogContent(
                         address = addressText,
-                        qrBitmap = qrBitmapState
+                        qrBitmap = qrBitmapState,
+                        onClose = { dismiss() }
                     )
                 }
             }
