@@ -87,9 +87,11 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
     val application get() = hostActivity.application
     val currentFocus get() = contentView.findFocus()
     private var orientationInitialized = false
+    private var tvDevice = false
+    private var convertingResources = false
     var requestedOrientation: Int = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         set(value) {
-            val effective = if (mContext != null && ScreenUtils.isTv(this) && isPortraitOrientation(value)) {
+            val effective = if (mContext != null && isTvMode() && isPortraitOrientation(value)) {
                 ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             } else {
                 value
@@ -106,6 +108,7 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
         entryId = id
         attachBaseContext(host)
         val isTv = ScreenUtils.isTv(host)
+        tvDevice = isTv
         if (ScreenUtils.needsTvUiModeOverride(host, isTv)) {
             applyOverrideConfiguration(ScreenUtils.createTvOverrideConfiguration(host.resources.configuration))
         }
@@ -138,7 +141,7 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
             )
         }
         init()
-        if (!ScreenUtils.isTv(this)) {
+        if (!isTvMode()) {
             com.fbox.mobile.MobileActions.installScreen(contentView)
         }
         contentView.findViewById<View>(R.id.mobileSearchBack)?.setOnClickListener { onBackPressed() }
@@ -155,7 +158,7 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
         requestedOrientation = requestedOrientation
         hideSysBar()
         sections.toList().forEach { it.resume() }
-        if (ScreenUtils.isTv(this)) {
+        if (isTvMode()) {
             contentView.post {
                 if (!isDestroyed && hostActivity.currentScreen === this && contentView.findFocus() == null) {
                     contentView.requestFocus()
@@ -280,8 +283,13 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
         startActivity(Intent(this, clazz).apply { if (bundle != null) putExtras(bundle) })
     }
 
-    fun isPhonePortrait(): Boolean = !ScreenUtils.isTv(this) &&
-        super.getResources().configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    private fun isTvMode(): Boolean =
+        if (::hostActivity.isInitialized) tvDevice else ScreenUtils.isTv(baseContext)
+
+    fun isPhonePortrait(): Boolean = computeIsPhonePortrait(
+        isTv = isTvMode(),
+        orientation = super.getResources().configuration.orientation
+    )
 
     fun setPhoneFullscreen(value: Boolean) { fullscreen = value; hideSysBar() }
 
@@ -293,7 +301,7 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
 
     open fun hideSysBar() {
         if (hostActivity.currentScreen !== this) return
-        val immersive = fullscreen || ScreenUtils.isTv(this)
+        val immersive = fullscreen || isTvMode()
         CutoutUtil.adaptCutoutAboveAndroidP(hostActivity, immersive)
         if (immersive) {
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
@@ -310,7 +318,14 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
     protected open fun shouldRefreshAutoSize() = false
     override fun getResources(): Resources {
         val resources = super.getResources()
-        if (Looper.myLooper() == Looper.getMainLooper()) AutoSizeCompat.autoConvertDensityOfCustomAdapt(resources, this)
+        if (!convertingResources && Looper.myLooper() == Looper.getMainLooper()) {
+            convertingResources = true
+            try {
+                AutoSizeCompat.autoConvertDensityOfCustomAdapt(resources, this)
+            } finally {
+                convertingResources = false
+            }
+        }
         return resources
     }
     fun hasPermission(permission: String) = PermissionChecker.checkSelfPermission(this, permission) == PermissionChecker.PERMISSION_GRANTED
@@ -333,8 +348,10 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
     protected open fun showEmpty() { loadService?.showCallback(EmptyCallback::class.java) }
     protected open fun showSuccess() { loadService?.showSuccess() }
     protected fun getAssetText(fileName: String): String = try { assets.open(fileName).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
-    override fun getSizeInDp(): Float = if (isPhonePortrait()) 392f else if (isBaseOnWidth) 1280f else 720f
-    override fun isBaseOnWidth(): Boolean = isPhonePortrait() || super.getResources().displayMetrics.let { maxOf(it.widthPixels, it.heightPixels).toFloat() / minOf(it.widthPixels, it.heightPixels).coerceAtLeast(1) < 4f }
+    override fun getSizeInDp(): Float = computeSizeInDp(isPhonePortrait(), isBaseOnWidth)
+    override fun isBaseOnWidth(): Boolean = super.getResources().displayMetrics.let {
+        computeIsBaseOnWidth(isPhonePortrait(), it.widthPixels, it.heightPixels)
+    }
     open fun changeWallpaper(force: Boolean) {
         if (force || globalWp == null) {
             val file = File(filesDir, "wp")
@@ -351,5 +368,14 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
     companion object {
         private const val KEY_INTERNAL_RESULT_TARGET = "__internal_result_target__"
         private var globalWp: BitmapDrawable? = null
+
+        internal fun computeIsPhonePortrait(isTv: Boolean, orientation: Int): Boolean =
+            !isTv && orientation == Configuration.ORIENTATION_PORTRAIT
+
+        internal fun computeIsBaseOnWidth(isPhonePortrait: Boolean, widthPx: Int, heightPx: Int): Boolean =
+            isPhonePortrait || maxOf(widthPx, heightPx).toFloat() / minOf(widthPx, heightPx).coerceAtLeast(1) < 4f
+
+        internal fun computeSizeInDp(isPhonePortrait: Boolean, baseOnWidth: Boolean): Float =
+            if (isPhonePortrait) 392f else if (baseOnWidth) 1280f else 720f
     }
 }
