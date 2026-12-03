@@ -17,6 +17,7 @@ import com.github.tvbox.osc.event.ServerEvent
 import com.github.tvbox.osc.server.ControlManager
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter
 import com.github.tvbox.osc.ui.tv.QRCodeGen
+import com.github.tvbox.osc.util.FastClickCheckUtil
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.HistoryHelper
 import com.github.tvbox.osc.util.ScreenUtils
@@ -70,10 +71,12 @@ class ApiDialog(context: Context) : BaseDialog(context) {
             updateTvQrCode()
         }
 
-        findViewById<View>(R.id.inputSubmit).setOnClickListener {
+        findViewById<View>(R.id.inputSubmit).setOnClickListener { v ->
+            FastClickCheckUtil.check(v)
             listener?.onLocalConfig(false)
         }
-        findViewById<View>(R.id.inputSubmitLive).setOnClickListener {
+        findViewById<View>(R.id.inputSubmitLive).setOnClickListener { v ->
+            FastClickCheckUtil.check(v)
             listener?.onLocalConfig(true)
         }
         inputConfirm.setOnClickListener {

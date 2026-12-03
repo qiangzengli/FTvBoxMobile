@@ -166,7 +166,11 @@ class SearchScreen : ScreenController() {
     private fun requestSearchFocusWhenReady() {
         if (showingResults) return
         if (ScreenUtils.isTv(this)) {
-            keyboard?.post { keyboard?.requestKeyboardFocus() }
+            keyboard?.post {
+                if (!showingResults) {
+                    keyboard?.requestKeyboardFocus()
+                }
+            }
         } else if (etSearch != null) {
             etSearch?.requestFocus()
         }
