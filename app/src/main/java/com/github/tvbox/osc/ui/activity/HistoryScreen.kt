@@ -17,9 +17,11 @@ import com.github.tvbox.osc.ui.adapter.HistoryAdapter
 import com.github.tvbox.osc.ui.dialog.ConfirmClearDialog
 import com.github.tvbox.osc.util.FastClickCheckUtil
 import com.github.tvbox.osc.util.HawkConfig
+import com.github.tvbox.osc.util.ScreenUtils
 import com.orhanobut.hawk.Hawk
 import com.owen.tvrecyclerview.widget.TvRecyclerView
 import com.owen.tvrecyclerview.widget.V7GridLayoutManager
+import me.jessyan.autosize.utils.AutoSizeUtils
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
@@ -66,13 +68,25 @@ class HistoryScreen : ScreenController() {
 
     private fun initView() {
         EventBus.getDefault().register(this)
+        val isTv = ScreenUtils.isTv(this)
         tvDelete = findViewById(R.id.tvDelete)
         tvClear = findViewById(R.id.tvClear)
         tvDelTip = findViewById(R.id.tvDelTip)
         mGridView = findViewById(R.id.mGridView)
         mGridView?.setHasFixedSize(true)
         mGridView?.layoutManager = V7GridLayoutManager(this.mContext, if (isPhonePortrait()) 1 else if (isBaseOnWidth()) 5 else 6)
-        historyAdapter = HistoryAdapter()
+        if (isTv) {
+            val spacing = AutoSizeUtils.mm2px(this, 10f)
+            mGridView?.setSpacingWithMargins(spacing, spacing)
+            mGridView?.setSelectedItemAtCentered(true)
+            tvDelete?.isFocusable = true
+            tvClear?.isFocusable = true
+            tvDelete?.nextFocusRightId = R.id.tvClear
+            tvDelete?.nextFocusDownId = R.id.mGridView
+            tvClear?.nextFocusLeftId = R.id.tvDelete
+            tvClear?.nextFocusDownId = R.id.mGridView
+        }
+        historyAdapter = HistoryAdapter(isTv || !isPhonePortrait())
         mGridView?.adapter = historyAdapter
         val empty = TextView(this).apply {
             text = "暂无观看记录，播放影片后会显示在这里"
@@ -93,7 +107,9 @@ class HistoryScreen : ScreenController() {
             if (direction == View.FOCUS_UP) {
                 tvDelete?.isFocusable = true
                 tvClear?.isFocusable = true
-                tvDelete?.requestFocus()
+                if (tvDelete?.requestFocus() == true) {
+                    return@setOnInBorderKeyEventListener true
+                }
             }
             false
         }
@@ -158,6 +174,18 @@ class HistoryScreen : ScreenController() {
             vodInfoList.add(vodInfo)
         }
         historyAdapter?.setNewData(vodInfoList)
+        if (vodInfoList.isEmpty() && delMode) {
+            delMode = false
+            HawkConfig.hotVodDelete = false
+            tvDelTip?.visibility = View.GONE
+        }
+        if (ScreenUtils.isTv(this)) {
+            if (vodInfoList.isNotEmpty()) {
+                mGridView?.post { if (mGridView?.isAttachedToWindow == true) mGridView?.requestFocus() }
+            } else {
+                tvClear?.post { if (tvClear?.isAttachedToWindow == true) tvClear?.requestFocus() }
+            }
+        }
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)

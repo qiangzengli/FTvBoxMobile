@@ -1,7 +1,9 @@
 package com.github.tvbox.osc.ui.section
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.view.animation.BounceInterpolator
 import android.widget.LinearLayout
@@ -26,6 +28,7 @@ import com.github.tvbox.osc.ui.activity.FastSearchScreen
 import com.github.tvbox.osc.ui.activity.HistoryScreen
 import com.github.tvbox.osc.ui.activity.HomeScreen
 import com.github.tvbox.osc.ui.activity.LiveScreen
+import com.github.tvbox.osc.ui.activity.LocalFileScreen
 import com.github.tvbox.osc.ui.activity.PushScreen
 import com.github.tvbox.osc.ui.activity.SearchScreen
 import com.github.tvbox.osc.ui.activity.SettingsScreen
@@ -33,6 +36,7 @@ import com.github.tvbox.osc.ui.adapter.HomeHotVodAdapter
 import com.github.tvbox.osc.util.FastClickCheckUtil
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.ImgUtil
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.util.UA
 import com.github.tvbox.osc.viewmodel.SourceViewModel
 import com.google.gson.Gson
@@ -44,6 +48,7 @@ import com.orhanobut.hawk.Hawk
 import com.owen.tvrecyclerview.widget.TvRecyclerView
 import com.owen.tvrecyclerview.widget.V7GridLayoutManager
 import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
+import me.jessyan.autosize.utils.AutoSizeUtils
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
@@ -101,17 +106,41 @@ class HomeSection : ScreenSection(), View.OnClickListener {
     override fun onFragmentResume() {
         super.onFragmentResume()
         val ctx = context ?: requireContext()
+        val isTv = ScreenUtils.isTv(ctx)
         val multiColumn = Hawk.get(HawkConfig.HOME_REC_STYLE, false)
-        var spanCount = if (multiColumn) 3 else 1
-        if (multiColumn && style != null && Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 1) {
-            spanCount = Math.max(1, Math.min(3, ImgUtil.spanCountByStyle(style, spanCount)))
+        val hasSourceRecStyle = style != null && Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 1
+        var spanCount = when {
+            isTv -> {
+                var count = if (isBaseOnWidth) 5 else 6
+                if (hasSourceRecStyle && style?.type != "list") {
+                    count = Math.max(2, ImgUtil.spanCountByStyle(style, count))
+                }
+                count
+            }
+            requireActivity().isPhonePortrait() -> {
+                var count = if (multiColumn) 3 else 1
+                if (multiColumn && hasSourceRecStyle) {
+                    count = Math.max(1, Math.min(3, ImgUtil.spanCountByStyle(style, count)))
+                }
+                count
+            }
+            else -> {
+                var count = if (multiColumn) (if (isBaseOnWidth) 5 else 6) else 1
+                if (multiColumn && hasSourceRecStyle) {
+                    count = ImgUtil.spanCountByStyle(style, count)
+                }
+                count
+            }
         }
         tvHotList?.visibility = View.VISIBLE
         tvHotList?.setHasFixedSize(false)
-        tvHotList?.layoutManager = V7GridLayoutManager(ctx, spanCount)
-        val padding = MobileSheets.dp(ctx, 8f)
+        val existingLayoutManager = tvHotList?.layoutManager as? V7GridLayoutManager
+        if (existingLayoutManager == null || existingLayoutManager.spanCount != spanCount) {
+            tvHotList?.layoutManager = V7GridLayoutManager(ctx, spanCount)
+        }
+        val padding = if (isTv) AutoSizeUtils.mm2px(ctx, 12f) else MobileSheets.dp(ctx, 8f)
         tvHotList?.setPadding(padding, padding, padding, padding)
-        homeHotVodAdapter?.setPhoneListMode(spanCount == 1)
+        homeHotVodAdapter?.setPhoneListMode(!isTv && spanCount == 1)
         if (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 2) {
             val allVodRecord = RoomDataManger.getAllVodRecord(20)
             val vodList = ArrayList<Movie.Video>()
@@ -165,22 +194,42 @@ class HomeSection : ScreenSection(), View.OnClickListener {
         tvCollect = findViewById(R.id.tvFavorite)
         tvHistory = findViewById(R.id.tvHistory)
         tvPush = findViewById(R.id.tvPush)
-        tvLive?.setOnClickListener(this)
-        tvSearch?.setOnClickListener(this)
-        tvSetting?.setOnClickListener(this)
-        tvHistory?.setOnClickListener(this)
-        tvPush?.setOnClickListener(this)
-        tvCollect?.setOnClickListener(this)
-        tvLive?.onFocusChangeListener = focusChangeListener
-        tvSearch?.onFocusChangeListener = focusChangeListener
-        tvSetting?.onFocusChangeListener = focusChangeListener
-        tvHistory?.onFocusChangeListener = focusChangeListener
-        tvPush?.onFocusChangeListener = focusChangeListener
-        tvCollect?.onFocusChangeListener = focusChangeListener
+        val ctx = context ?: requireContext()
+        val isTv = ScreenUtils.isTv(ctx)
+        val upToSortListener = View.OnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN) {
+                (mActivity as? HomeScreen)?.focusCurrentSortTab() == true
+            } else {
+                false
+            }
+        }
+        for (button in listOfNotNull(tvLive, tvSearch, tvSetting, tvHistory, tvPush, tvCollect)) {
+            button.setOnClickListener(this)
+            button.onFocusChangeListener = focusChangeListener
+            if (isTv) {
+                button.setOnKeyListener(upToSortListener)
+                button.nextFocusDownId = R.id.tvHotList
+            }
+        }
         val localFiles: View? = findViewById(R.id.mobileLocal)
-        localFiles?.setOnClickListener { localVideoPicker.launch(arrayOf("video/*")) }
+        if (isTv) {
+            localFiles?.visibility = View.GONE
+        } else {
+            localFiles?.setOnClickListener {
+                try {
+                    localVideoPicker.launch(arrayOf("video/*"))
+                } catch (_: ActivityNotFoundException) {
+                    jumpActivity(LocalFileScreen::class.java)
+                }
+            }
+        }
         tvHotList = findViewById(R.id.tvHotList)
-        tvHotList?.isNestedScrollingEnabled = true
+        tvHotList?.isNestedScrollingEnabled = !isTv
+        if (isTv) {
+            val spacing = AutoSizeUtils.mm2px(ctx, 10f)
+            tvHotList?.setSpacingWithMargins(spacing, spacing)
+            tvHotList?.setSelectedItemAtCentered(true)
+        }
         if (mActivity is HomeScreen) {
             (mActivity as HomeScreen).bindMobileHomeActions(findViewById(R.id.mobileHomeActionsClip))
         }
@@ -203,9 +252,11 @@ class HomeSection : ScreenSection(), View.OnClickListener {
             val vaction = vod.action
 
             if (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 1 && homeSourceRec != null && vaction != null) {
-                if (MobileConfigAuth.handle(this@HomeSection, vod) {
+                if (MobileConfigAuth.handle(this@HomeSection, vod, {
                         EventBus.getDefault().post(RefreshEvent(RefreshEvent.TYPE_CONFIG_AUTH_CHANGED))
-                    }) return@setOnItemClickListener
+                    }, {
+                        sourceViewModel?.action(vod.sourceKey ?: "", vaction)
+                    })) return@setOnItemClickListener
                 sourceViewModel?.action(vod.sourceKey ?: "", vaction)
                 return@setOnItemClickListener
             }
@@ -271,8 +322,9 @@ class HomeSection : ScreenSection(), View.OnClickListener {
         initHomeHotVod(adapter)
         sourceViewModel?.actionResult?.observe(viewLifecycleOwner, Observer { jsonObject ->
             if (jsonObject == null) return@Observer
-            val msg = jsonObject.optString("msg")
-            if (msg.isNotEmpty()) Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            MobileConfigAuth.handleActionResult(this@HomeSection, jsonObject, {
+                EventBus.getDefault().post(RefreshEvent(RefreshEvent.TYPE_CONFIG_AUTH_CHANGED))
+            }, refreshOnPlainMsg = false)
         })
     }
 

@@ -12,6 +12,8 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.RecyclerView
 import com.chad.library.adapter.base.BaseQuickAdapter
+import com.fbox.mobile.MobileSheets
+import com.fbox.mobile.auth.MobileConfigAuth
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.base.ScreenSection
 import com.github.tvbox.osc.bean.Movie
@@ -19,6 +21,7 @@ import com.github.tvbox.osc.bean.MovieSort
 import com.github.tvbox.osc.event.RefreshEvent
 import com.github.tvbox.osc.ui.activity.DetailScreen
 import com.github.tvbox.osc.ui.activity.FastSearchScreen
+import com.github.tvbox.osc.ui.activity.HomeScreen
 import com.github.tvbox.osc.ui.activity.SearchScreen
 import com.github.tvbox.osc.ui.adapter.GridAdapter
 import com.github.tvbox.osc.ui.dialog.GridFilterDialog
@@ -26,11 +29,13 @@ import com.github.tvbox.osc.ui.tv.widget.LoadMoreView
 import com.github.tvbox.osc.util.FastClickCheckUtil
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.ImgUtil
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.viewmodel.SourceViewModel
 import com.orhanobut.hawk.Hawk
 import com.owen.tvrecyclerview.widget.TvRecyclerView
 import com.owen.tvrecyclerview.widget.V7GridLayoutManager
 import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
+import me.jessyan.autosize.utils.AutoSizeUtils
 import org.greenrobot.eventbus.EventBus
 import java.util.Stack
 
@@ -62,6 +67,7 @@ class CatalogSection : ScreenSection() {
 
     private class GridInfo {
         var sortID: String = ""
+        var sortFlag: String? = null
         var mGridView: TvRecyclerView? = null
         var gridAdapter: GridAdapter? = null
         var page = 1
@@ -139,6 +145,7 @@ class CatalogSection : ScreenSection() {
         val currentSort = this.sortData ?: return
         val info = GridInfo().apply {
             sortID = currentSort.id ?: ""
+            sortFlag = currentSort.flag
             mGridView = currentView
             gridAdapter = this@CatalogSection.gridAdapter
             page = this@CatalogSection.page
@@ -160,6 +167,7 @@ class CatalogSection : ScreenSection() {
         }
         val info = mGrids.pop()
         sortData?.id = info.sortID
+        sortData?.flag = info.sortFlag
         mGridView = info.mGridView
         gridAdapter = info.gridAdapter
         page = info.page
@@ -168,7 +176,14 @@ class CatalogSection : ScreenSection() {
         hasActionItems = info.hasActionItems
         focusedView = info.focusedView
         mGridView?.visibility = View.VISIBLE
-        mGridView?.requestFocus()
+        val restoreTarget = focusedView
+        mGridView?.post {
+            if (restoreTarget != null && restoreTarget.isAttachedToWindow) {
+                restoreTarget.requestFocus()
+            } else {
+                mGridView?.requestFocus()
+            }
+        }
         return true
     }
 
@@ -181,7 +196,11 @@ class CatalogSection : ScreenSection() {
             mGridView = findViewById(R.id.mGridView)
         } else {
             val v3 = TvRecyclerView(ctx)
-            v3.setSpacingWithMargins(10, 10)
+            val spacing = if (ScreenUtils.isTv(ctx)) AutoSizeUtils.mm2px(ctx, 10f) else MobileSheets.dp(ctx, 6f)
+            v3.setSpacingWithMargins(spacing, spacing)
+            v3.setSelectedItemAtCentered(
+                ScreenUtils.isTv(ctx) || resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT
+            )
             v3.layoutParams = currentView.layoutParams
             v3.setPadding(
                 currentView.paddingLeft,
@@ -190,6 +209,7 @@ class CatalogSection : ScreenSection() {
                 currentView.paddingBottom
             )
             v3.clipToPadding = currentView.clipToPadding
+            v3.clipChildren = currentView.clipChildren
             (currentView.parent as? ViewGroup)?.addView(v3)
             currentView.visibility = View.GONE
             mGridView = v3
@@ -207,6 +227,7 @@ class CatalogSection : ScreenSection() {
         createView()
         val grid = mGridView ?: return
         val ctx = context ?: requireContext()
+        val isTv = ScreenUtils.isTv(ctx)
         if (isFolederMode()) {
             grid.layoutManager = V7LinearLayoutManager(ctx, 1, false)
         } else {
@@ -214,7 +235,7 @@ class CatalogSection : ScreenSection() {
             if (style != null) {
                 spanCount = ImgUtil.spanCountByStyle(style, spanCount)
             }
-            if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+            if (!isTv && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
                 spanCount = Math.min(3, spanCount)
             }
             if (spanCount == 1) {
@@ -245,6 +266,9 @@ class CatalogSection : ScreenSection() {
 
         grid.setOnInBorderKeyEventListener { direction, _ ->
             if (direction == View.FOCUS_UP) {
+                if ((mActivity as? HomeScreen)?.focusCurrentSortTab() == true) {
+                    return@setOnInBorderKeyEventListener true
+                }
             }
             false
         }
@@ -257,7 +281,9 @@ class CatalogSection : ScreenSection() {
                 val skey = video.sourceKey ?: ""
                 val vaction = video.action
                 if (vaction != null) {
-                    if (com.fbox.mobile.auth.MobileConfigAuth.handle(this, video) { forceRefresh() }) return@setOnItemClickListener
+                    if (MobileConfigAuth.handle(this, video, { forceRefresh() }, { sourceViewModel?.action(skey, vaction) })) {
+                        return@setOnItemClickListener
+                    }
                     sourceViewModel?.action(skey, vaction)
                     return@setOnItemClickListener
                 }
@@ -311,7 +337,7 @@ class CatalogSection : ScreenSection() {
 
         gridAdapter?.setLoadMoreView(LoadMoreView())
         setLoadSir2(grid)
-        initPullRefresh()
+        if (!isTv) initPullRefresh()
     }
 
     private fun initPullRefresh() {
@@ -421,11 +447,7 @@ class CatalogSection : ScreenSection() {
         })
         vm.actionResult.observe(viewLifecycleOwner, Observer { jsonObject ->
             if (jsonObject == null) return@Observer
-            val msg = jsonObject.optString("msg")
-            if (msg.isNotEmpty()) {
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                forceRefresh()
-            }
+            MobileConfigAuth.handleActionResult(this@CatalogSection, jsonObject, { forceRefresh() }, refreshOnPlainMsg = true)
         })
     }
 

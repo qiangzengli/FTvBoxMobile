@@ -11,6 +11,7 @@ import com.chad.library.adapter.base.BaseViewHolder
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.bean.Movie
 import com.github.tvbox.osc.util.ImgUtil
+import com.github.tvbox.osc.util.ScreenUtils
 import me.jessyan.autosize.utils.AutoSizeUtils
 import java.util.ArrayList
 
@@ -32,8 +33,8 @@ class GridAdapter(showList: Boolean, @JvmField var style: ImgUtil.Style?) :
 
     override fun convert(helper: BaseViewHolder, item: Movie.Video?) {
         if (item == null) return
-        val displayName = com.fbox.mobile.auth.MobileConfigAuth.title(item)
-        val displayNote = com.fbox.mobile.auth.MobileConfigAuth.note(item)
+        val displayName = com.fbox.mobile.auth.MobileConfigAuth.title(mContext, item)
+        val displayNote = com.fbox.mobile.auth.MobileConfigAuth.note(mContext, item)
         if (this.mShowList) {
             helper.setText(R.id.tvNote, displayNote)
             helper.setText(R.id.tvName, displayName)
@@ -93,30 +94,46 @@ class GridAdapter(showList: Boolean, @JvmField var style: ImgUtil.Style?) :
 
     private fun applyStyleToImage(ivThumb: ImageView) {
         val curStyle = style
-        if (mContext.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-            val container = ivThumb.parent as ViewGroup
-            val params = container.layoutParams
-            params.width = ViewGroup.LayoutParams.MATCH_PARENT
+        val isTv = ScreenUtils.isTv(mContext)
+        val container = ivThumb.parent as ViewGroup
+        val params = container.layoutParams
+        if (curStyle == null) {
+            if (isTv) {
+                params.width = ViewGroup.LayoutParams.MATCH_PARENT
+                params.height = AutoSizeUtils.mm2px(mContext, 280f)
+                container.layoutParams = params
+            }
+            return
+        }
+        val ratio = Math.max(0.2f, curStyle.ratio)
+        params.width = ViewGroup.LayoutParams.MATCH_PARENT
+        if (!isTv && mContext.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
             container.layoutParams = params
-            if (curStyle != null) {
-                container.post {
-                    if (container.width > 0) {
-                        val measured = container.layoutParams
-                        measured.height = (container.width / Math.max(0.2f, curStyle.ratio)).toInt()
+            container.post {
+                if (container.width > 0) {
+                    val measured = container.layoutParams
+                    val targetHeight = (container.width / ratio).toInt()
+                    if (measured.height != targetHeight) {
+                        measured.height = targetHeight
                         container.layoutParams = measured
                     }
                 }
             }
             return
         }
-        if (curStyle != null) {
-            val container = ivThumb.parent as ViewGroup
-            val width = defaultWidth
-            val height = (width / curStyle.ratio).toInt()
-            val containerParams = container.layoutParams
-            containerParams.height = AutoSizeUtils.mm2px(mContext, height.toFloat())
-            containerParams.width = AutoSizeUtils.mm2px(mContext, width.toFloat())
-            container.layoutParams = containerParams
+        val spanCount = Math.max(1, ImgUtil.spanCountByStyle(curStyle, 5))
+        val estimatedColMm = 1140f / spanCount
+        params.height = AutoSizeUtils.mm2px(mContext, estimatedColMm / ratio)
+        container.layoutParams = params
+        container.post {
+            if (container.width > 0) {
+                val measured = container.layoutParams
+                val targetHeight = (container.width / ratio).toInt()
+                if (measured.height != targetHeight) {
+                    measured.height = targetHeight
+                    container.layoutParams = measured
+                }
+            }
         }
     }
 }
