@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -163,6 +164,29 @@ class ScreenUtilsTest {
         )
         // Bare unconfigured stub defaults do not falsely trigger TV mode
         assertFalse(detect())
+    }
+
+    @Test
+    fun createTvOverrideConfigurationPreservesNightModeAndSetsTvUiMode() {
+        val nightSource = Configuration().apply {
+            fontScale = 1.25f
+            uiMode = Configuration.UI_MODE_TYPE_NORMAL or Configuration.UI_MODE_NIGHT_YES
+        }
+        val nightOverride = ScreenUtils.createTvOverrideConfiguration(nightSource)
+        assertEquals(0f, nightOverride.fontScale)
+        assertEquals(
+            Configuration.UI_MODE_TYPE_TELEVISION or Configuration.UI_MODE_NIGHT_YES,
+            nightOverride.uiMode
+        )
+
+        val daySource = Configuration().apply {
+            uiMode = Configuration.UI_MODE_TYPE_NORMAL or Configuration.UI_MODE_NIGHT_NO
+        }
+        val dayOverride = ScreenUtils.createTvOverrideConfiguration(daySource)
+        assertEquals(
+            Configuration.UI_MODE_TYPE_TELEVISION or Configuration.UI_MODE_NIGHT_NO,
+            dayOverride.uiMode
+        )
     }
 
     private fun detect(
