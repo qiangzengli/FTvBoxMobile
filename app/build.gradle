@@ -5,12 +5,6 @@ plugins {
     id 'kotlin-kapt'
 }
 
-def releaseSigningFile = rootProject.file('release-signing.properties')
-def releaseSigning = new Properties()
-if (releaseSigningFile.exists()) {
-    releaseSigningFile.withInputStream { releaseSigning.load(it) }
-}
-
 android {
     namespace 'com.github.tvbox.osc'
     compileSdk 36
@@ -33,21 +27,17 @@ android {
     buildFeatures { compose true; buildConfig true }
     testOptions { animationsDisabled = true }
     signingConfigs {
-        if (releaseSigningFile.exists()) {
-            release {
-                storeFile rootProject.file(releaseSigning.getProperty('storeFile'))
-                storePassword releaseSigning.getProperty('storePassword')
-                keyAlias releaseSigning.getProperty('keyAlias')
-                keyPassword releaseSigning.getProperty('keyPassword')
-            }
+        release {
+            storeFile rootProject.file('signing/fbox-native-release.p12')
+            storePassword '43eb381848b7c471cc09edfba92557ce10048f716283b545a32e1beedc7cf981'
+            keyAlias 'fbox-native'
+            keyPassword '43eb381848b7c471cc09edfba92557ce10048f716283b545a32e1beedc7cf981'
         }
     }
     buildTypes {
         debug { minifyEnabled false }
         release {
-            if (releaseSigningFile.exists()) {
-                signingConfig signingConfigs.release
-            }
+            signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
