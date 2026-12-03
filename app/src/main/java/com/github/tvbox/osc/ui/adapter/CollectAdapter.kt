@@ -15,7 +15,11 @@ import com.github.tvbox.osc.util.ImgUtil
 import me.jessyan.autosize.utils.AutoSizeUtils
 import java.util.ArrayList
 
-class CollectAdapter : BaseQuickAdapter<VodCollect, BaseViewHolder>(R.layout.item_library_mobile, ArrayList()) {
+class CollectAdapter @JvmOverloads constructor(useGridLayout: Boolean = false) :
+    BaseQuickAdapter<VodCollect, BaseViewHolder>(
+        if (useGridLayout) R.layout.item_grid else R.layout.item_library_mobile,
+        ArrayList()
+    ) {
 
     override fun convert(helper: BaseViewHolder, item: VodCollect?) {
         if (item == null) return
@@ -25,10 +29,13 @@ class CollectAdapter : BaseQuickAdapter<VodCollect, BaseViewHolder>(R.layout.ite
         helper.setGone(R.id.tvLang, false)
         helper.setGone(R.id.tvArea, false)
         helper.setGone(R.id.tvNote, false)
+        helper.setGone(R.id.tvActor, false)
         helper.setText(R.id.tvName, item.name ?: "")
         val tvYear = helper.getView<TextView>(R.id.tvYear)
         val source = ApiConfig.get().getSource(item.sourceKey)
-        tvYear.text = source?.name ?: ""
+        val sourceName = source?.name ?: ""
+        tvYear.text = sourceName
+        tvYear.visibility = if (sourceName.isEmpty()) View.GONE else View.VISIBLE
 
         val ivThumb = helper.getView<ImageView>(R.id.ivThumb)
         if (!TextUtils.isEmpty(item.pic)) {

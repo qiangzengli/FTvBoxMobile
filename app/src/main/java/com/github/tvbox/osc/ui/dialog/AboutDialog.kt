@@ -12,7 +12,7 @@ class AboutDialog(context: Context) : BaseDialog(context) {
         val composeView = ComposeView(context).apply {
             setContent {
                 MaterialTheme(colorScheme = darkColorScheme()) {
-                    AboutDialogContent()
+                    AboutDialogContent(onClose = { dismiss() })
                 }
             }
         }

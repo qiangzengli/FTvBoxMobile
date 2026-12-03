@@ -74,6 +74,7 @@ import com.github.tvbox.osc.util.ImgUtil
 import com.github.tvbox.osc.util.LOG
 import com.github.tvbox.osc.util.MD5
 import com.github.tvbox.osc.util.PlayerHelper
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.util.SubtitleHelper
 import com.github.tvbox.osc.util.VideoParseRuler
 import com.github.tvbox.osc.util.XWalkUtils
@@ -1356,7 +1357,14 @@ open class PlaybackSection : ScreenSection() {
     fun onBackPressed(): Boolean {
         val act = activity ?: return false
         val requestedOrientation = act.requestedOrientation
-        if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT ||
+        if (ScreenUtils.isTv(act)) {
+            if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT ||
+                requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT ||
+                requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+            ) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
+        } else if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT ||
             requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT ||
             requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
         ) {

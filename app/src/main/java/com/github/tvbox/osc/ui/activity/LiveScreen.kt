@@ -60,6 +60,7 @@ import com.github.tvbox.osc.util.ImgUtil
 import com.github.tvbox.osc.util.LOG
 import com.github.tvbox.osc.util.OkGoHelper
 import com.github.tvbox.osc.util.PlayerHelper
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.util.live.TxtSubscribe
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
@@ -350,58 +351,7 @@ class LiveScreen : ScreenController() {
             ll_epg?.visibility = View.VISIBLE
         }
 
-        iv_play?.setOnClickListener {
-            mVideoView?.start()
-            iv_play?.visibility = View.INVISIBLE
-            countDownTimer?.start()
-            iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.vod_pause)
-        }
-
-        iv_playpause?.setOnClickListener {
-            if (mVideoView?.isPlaying() == true) {
-                mVideoView?.pause()
-                countDownTimer?.cancel()
-                iv_play?.visibility = View.VISIBLE
-                iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.icon_play)
-            } else {
-                mVideoView?.start()
-                iv_play?.visibility = View.INVISIBLE
-                countDownTimer?.start()
-                iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.vod_pause)
-            }
-        }
-
-        sBar?.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onStopTrackingTouch(arg0: SeekBar?) {}
-            override fun onStartTrackingTouch(arg0: SeekBar?) {}
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromuser: Boolean) {
-                if (!fromuser) return
-                if (countDownTimer != null) {
-                    mVideoView?.seekTo(progress.toLong())
-                    countDownTimer?.cancel()
-                    countDownTimer?.start()
-                }
-            }
-        })
-
-        sBar?.setOnKeyListener { _, keycode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                if (keycode == KeyEvent.KEYCODE_DPAD_CENTER || keycode == KeyEvent.KEYCODE_ENTER) {
-                    if (mVideoView?.isPlaying() == true) {
-                        mVideoView?.pause()
-                        countDownTimer?.cancel()
-                        iv_play?.visibility = View.VISIBLE
-                        iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.icon_play)
-                    } else {
-                        mVideoView?.start()
-                        iv_play?.visibility = View.INVISIBLE
-                        countDownTimer?.start()
-                        iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.vod_pause)
-                    }
-                }
-            }
-            false
-        }
+        bindHuikanControls()
 
         initEpgDateView()
         initEpgListView()
@@ -411,10 +361,27 @@ class LiveScreen : ScreenController() {
         initLiveChannelView()
         initSettingGroupView()
         initSettingItemView()
+        tvLeftChannelListLayout?.visibility = View.INVISIBLE
+        tvRightSettingLayout?.visibility = View.INVISIBLE
+        ll_right_top_loading?.visibility = View.GONE
+        ll_epg?.visibility = View.GONE
+        if (ScreenUtils.isTv(this)) {
+            applyTvLivePanelLayout()
+        } else {
+            installPhoneControls()
+        }
         initLiveChannelList()
         initLiveSettingGroupList()
         Hawk.put(HawkConfig.PLAYER_IS_LIVE, true)
-        installPhoneControls()
+    }
+
+    private fun applyTvLivePanelLayout() {
+        listOf(tvLeftChannelListLayout, tvRightSettingLayout).forEach { panel ->
+            val lp = panel?.layoutParams as? ViewGroup.MarginLayoutParams ?: return@forEach
+            lp.topMargin = 0
+            lp.bottomMargin = 0
+            panel.layoutParams = lp
+        }
     }
 
     private fun installPhoneControls() {
@@ -1240,7 +1207,7 @@ class LiveScreen : ScreenController() {
             mHandler.removeCallbacks(mHideSettingLayoutRun)
             mHandler.post(mHideSettingLayoutRun)
         } else if (backcontroller?.visibility == View.VISIBLE) {
-            backcontroller?.visibility = View.GONE
+            showProgressBars(false)
         } else if (isBack) {
             isBack = false
             playPreSource()
@@ -1290,14 +1257,46 @@ class LiveScreen : ScreenController() {
 
     private val mmHandler = Handler(Looper.getMainLooper())
     private var mLongPressRunnable: Runnable? = null
+    private var centerLongPressTriggered = false
     private val LONG_PRESS_DELAY = 800L
+
+    private fun isLiveConfirmKey(keyCode: Int): Boolean {
+        return keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                keyCode == KeyEvent.KEYCODE_ENTER ||
+                keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+    }
+
+    private fun resetChannelListHideTimer() {
+        mHandler.removeCallbacks(mHideChannelListRun)
+        mHandler.postDelayed(mHideChannelListRun, postTimeout.toLong())
+    }
+
+    private fun resetSettingLayoutHideTimer() {
+        mHandler.removeCallbacks(mHideSettingLayoutRun)
+        mHandler.postDelayed(mHideSettingLayoutRun, postTimeout.toLong())
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         if (event.action == KeyEvent.ACTION_DOWN) {
+            if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO || keyCode == KeyEvent.KEYCODE_HELP) {
+                if (event.repeatCount == 0) {
+                    showSettingGroup()
+                }
+                return true
+            }
             if (tvLeftChannelListLayout?.visibility == View.VISIBLE) {
+                resetChannelListHideTimer()
                 if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && isFocusInView(mChannelGroupView)) {
                     focusChannelFromSelectedGroup()
+                    return true
+                }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && isFocusInView(mChannelGroupView)) {
+                    return true
+                }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && isFocusInView(mLiveChannelView)) {
+                    focusSelectedGroupInMenu()
                     return true
                 }
                 if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && isFocusInView(mLiveChannelView)) {
@@ -1308,62 +1307,128 @@ class LiveScreen : ScreenController() {
                     divLoadEpgLeft(null)
                     return true
                 }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && isFocusInView(mRightEpgList)) {
+                    return true
+                }
                 if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && !isFocusInView(mLiveChannelView) && !isFocusInView(mRightEpgList)) {
                     focusCurrentGroupInMenu()
                     return true
                 }
+                return super.dispatchKeyEvent(event)
             }
-            if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO || keyCode == KeyEvent.KEYCODE_HELP) {
-                showSettingGroup()
-            } else if (!isListOrSettingLayoutVisible()) {
+            if (tvRightSettingLayout?.visibility == View.VISIBLE) {
+                resetSettingLayoutHideTimer()
+                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && isFocusInView(mSettingGroupView)) {
+                    focusSelectedSettingItem()
+                    return true
+                }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && isFocusInView(mSettingItemView)) {
+                    focusSelectedSettingGroup()
+                    return true
+                }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && isFocusInView(mSettingGroupView)) {
+                    return true
+                }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && isFocusInView(mSettingItemView)) {
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+            if (backcontroller?.visibility == View.VISIBLE) {
                 when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false))
-                            playNext()
-                        else
-                            playPrevious()
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (sBar?.hasFocus() != true) sBar?.requestFocus()
+                        countDownTimer3?.cancel()
+                        countDownTimer3?.start()
+                        return super.dispatchKeyEvent(event)
                     }
-                    KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false))
-                            playPrevious()
-                        else
-                            playNext()
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                        if (sBar?.hasFocus() != true) sBar?.requestFocus()
+                        countDownTimer3?.cancel()
+                        countDownTimer3?.start()
+                        return super.dispatchKeyEvent(event)
                     }
-                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        if (isBack) {
-                            showProgressBars(true)
-                        } else {
-                            playPreSource()
-                        }
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (isBack) {
-                            showProgressBars(true)
-                        } else {
-                            playNextSource()
-                        }
-                    }
-                    KeyEvent.KEYCODE_DPAD_CENTER,
-                    KeyEvent.KEYCODE_ENTER,
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                    }
-                    else -> {
-                        var code = keyCode
-                        if (code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
-                            code -= KeyEvent.KEYCODE_0
-                        } else if (code in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9) {
-                            code -= KeyEvent.KEYCODE_NUMPAD_0
-                        } else {
-                            return super.dispatchKeyEvent(event)
-                        }
-                        numericKeyDown(code)
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        showProgressBars(false)
+                        return true
                     }
                 }
             }
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> {
+                    if (Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false))
+                        playNext()
+                    else
+                        playPrevious()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
+                    if (Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false))
+                        playPrevious()
+                    else
+                        playNext()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (isBack) {
+                        showProgressBars(true)
+                    } else {
+                        playPreSource()
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (isBack) {
+                        showProgressBars(true)
+                    } else {
+                        playNextSource()
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER,
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                    if (event.repeatCount == 0) {
+                        centerLongPressTriggered = false
+                        mLongPressRunnable?.let { mmHandler.removeCallbacks(it) }
+                        mLongPressRunnable = Runnable {
+                            centerLongPressTriggered = true
+                            showSettingGroup()
+                        }
+                        mLongPressRunnable?.let { mmHandler.postDelayed(it, LONG_PRESS_DELAY) }
+                    }
+                    return true
+                }
+                else -> {
+                    var code = keyCode
+                    if (code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
+                        code -= KeyEvent.KEYCODE_0
+                    } else if (code in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9) {
+                        code -= KeyEvent.KEYCODE_NUMPAD_0
+                    } else {
+                        return super.dispatchKeyEvent(event)
+                    }
+                    numericKeyDown(code)
+                    return true
+                }
+            }
         } else if (event.action == KeyEvent.ACTION_UP) {
-            if (!isListOrSettingLayoutVisible()) {
-                if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && event.repeatCount == 0) {
-                    showChannelList()
+            if (isLiveConfirmKey(keyCode)) {
+                mLongPressRunnable?.let {
+                    mmHandler.removeCallbacks(it)
+                    mLongPressRunnable = null
+                }
+                if (backcontroller?.visibility == View.VISIBLE && !isListOrSettingLayoutVisible()) {
+                    return super.dispatchKeyEvent(event)
+                }
+                if (!isListOrSettingLayoutVisible()) {
+                    if (!centerLongPressTriggered && event.repeatCount == 0) {
+                        showChannelList()
+                    }
+                    centerLongPressTriggered = false
+                    return true
                 }
             }
         }
@@ -1371,23 +1436,10 @@ class LiveScreen : ScreenController() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && event?.repeatCount == 0) {
-            mLongPressRunnable = Runnable {
-                showSettingGroup() // 实现长按调出菜单
-            }
-            mLongPressRunnable?.let { mmHandler.postDelayed(it, LONG_PRESS_DELAY) }
-        }
         return super.onKeyDown(keyCode, event)
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
-            val r = mLongPressRunnable
-            if (r != null) {
-                mmHandler.removeCallbacks(r)
-                mLongPressRunnable = null
-            }
-        }
         return super.onKeyUp(keyCode, event)
     }
 
@@ -1423,6 +1475,9 @@ class LiveScreen : ScreenController() {
         }
         if (liveChannelGroupList.isEmpty()) return
         if (tvLeftChannelListLayout?.visibility == View.INVISIBLE) {
+            if (ScreenUtils.isTv(this)) {
+                ll_epg?.visibility = View.GONE
+            }
             if (currentLiveLookBackIndex > -1) {
                 mRightEpgList?.setSelectedPosition(currentLiveLookBackIndex)
                 mRightEpgList?.post {
@@ -1430,6 +1485,7 @@ class LiveScreen : ScreenController() {
                 }
             }
             refreshChannelList(currentChannelGroupIndex)
+            mHandler.removeCallbacks(mFocusCurrentChannelAndShowChannelList)
             mHandler.postDelayed(mFocusCurrentChannelAndShowChannelList, 50)
         } else {
             mHandler.removeCallbacks(mHideChannelListRun)
@@ -1524,20 +1580,30 @@ class LiveScreen : ScreenController() {
     }
 
     private fun focusCurrentGroupInMenu() {
-        if (currentChannelGroupIndex < 0) return
+        focusGroupInMenu(currentChannelGroupIndex)
+    }
+
+    private fun focusSelectedGroupInMenu() {
+        val selectedGroup = liveChannelGroupAdapter?.getSelectedGroupIndex() ?: -1
+        val targetGroup = if (selectedGroup in liveChannelGroupList.indices) selectedGroup else currentChannelGroupIndex
+        focusGroupInMenu(targetGroup)
+    }
+
+    private fun focusGroupInMenu(targetGroupIndex: Int) {
+        if (targetGroupIndex < 0) return
         mChannelGroupView?.visibility = View.VISIBLE
         divEpg?.visibility = View.GONE
         divLoadEpgleft?.visibility = View.GONE
         val epgData = epgListAdapter?.data
         divLoadEpg?.visibility = if (!epgData.isNullOrEmpty()) View.VISIBLE else View.GONE
-        liveChannelGroupAdapter?.setSelectedGroupIndex(currentChannelGroupIndex)
-        liveChannelItemAdapter?.setSelectedChannelIndex(currentLiveChannelIndex)
-        liveChannelGroupAdapter?.setFocusedGroupIndex(currentChannelGroupIndex)
+        liveChannelGroupAdapter?.setSelectedGroupIndex(targetGroupIndex)
+        liveChannelItemAdapter?.setSelectedChannelIndex(if (targetGroupIndex == currentChannelGroupIndex) currentLiveChannelIndex else -1)
+        liveChannelGroupAdapter?.setFocusedGroupIndex(targetGroupIndex)
         liveChannelItemAdapter?.setFocusedChannelIndex(-1)
         epgListAdapter?.setFocusedEpgIndex(-1)
         mLiveChannelView?.clearFocus()
         mRightEpgList?.clearFocus()
-        focusRecyclerPosition(mChannelGroupView, currentChannelGroupIndex)
+        focusRecyclerPosition(mChannelGroupView, targetGroupIndex)
     }
 
     private fun focusEpgPosition(position: Int) {
@@ -1614,6 +1680,7 @@ class LiveScreen : ScreenController() {
             animator.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     super.onAnimationEnd(animation)
+                    layout.clearFocus()
                     layout.visibility = View.INVISIBLE
                 }
             })
@@ -1975,6 +2042,11 @@ class LiveScreen : ScreenController() {
             mHandler.post(mHideChannelListRun)
         }
         if (tvRightSettingLayout?.visibility == View.INVISIBLE) {
+            if (ScreenUtils.isTv(this)) {
+                ll_epg?.visibility = View.GONE
+            }
+            mHandler.removeCallbacks(mFocusAndShowSettingGroup)
+            mHandler.removeCallbacks(mHideSettingLayoutRun)
             // 重新载入默认状态
             ApiConfig.get().refreshLiveApiHistoryItems()
             loadCurrentSourceList()
@@ -1992,9 +2064,32 @@ class LiveScreen : ScreenController() {
             mSettingItemView?.scrollToPosition(settingItemIndex)
             mHandler.postDelayed(mFocusAndShowSettingGroup, 50)
         } else {
+            mHandler.removeCallbacks(mFocusAndShowSettingGroup)
             mHandler.removeCallbacks(mHideSettingLayoutRun)
             mHandler.post(mHideSettingLayoutRun)
         }
+    }
+
+    private fun focusSelectedSettingGroup() {
+        val groupAdapter = liveSettingGroupAdapter ?: return
+        val selectedGroupIndex = groupAdapter.getSelectedGroupIndex().takeIf { it >= 0 } ?: getDefaultSettingGroupIndex()
+        val position = groupAdapter.findPositionByGroupIndex(selectedGroupIndex).let { if (it >= 0) it else 0 }
+        if (groupAdapter.data.isEmpty() || position >= groupAdapter.data.size) return
+        groupAdapter.setFocusedGroupIndex(selectedGroupIndex)
+        liveSettingItemAdapter?.setFocusedItemIndex(-1)
+        mSettingItemView?.clearFocus()
+        focusRecyclerPosition(mSettingGroupView, position)
+    }
+
+    private fun focusSelectedSettingItem() {
+        val itemAdapter = liveSettingItemAdapter ?: return
+        if (itemAdapter.data.isEmpty()) return
+        val selectedPos = itemAdapter.getSelectedItemIndex()
+        val targetPos = if (selectedPos in itemAdapter.data.indices) selectedPos else 0
+        liveSettingGroupAdapter?.setFocusedGroupIndex(-1)
+        itemAdapter.setFocusedItemIndex(targetPos)
+        mSettingGroupView?.clearFocus()
+        focusRecyclerPosition(mSettingItemView, targetPos)
     }
 
     private val mFocusAndShowSettingGroup: Runnable = object : Runnable {
@@ -2007,11 +2102,8 @@ class LiveScreen : ScreenController() {
             ) {
                 mHandler.postDelayed(this, 100)
             } else {
-                val settingGroupIndex = getDefaultSettingGroupIndex()
-                val settingGroupPosition = liveSettingGroupAdapter?.findPositionByGroupIndex(settingGroupIndex) ?: 0
-                val holder = groupView?.findViewHolderForAdapterPosition(if (settingGroupPosition < 0) 0 else settingGroupPosition)
-                holder?.itemView?.requestFocus()
                 layout.visibility = View.VISIBLE
+                focusSelectedSettingGroup()
                 updateTopStatusVisibility()
                 val params = layout.layoutParams as? ViewGroup.MarginLayoutParams
                 if (layout.visibility == View.VISIBLE && params != null) {
@@ -2034,6 +2126,9 @@ class LiveScreen : ScreenController() {
         val layout = tvRightSettingLayout ?: return@Runnable
         val params = layout.layoutParams as? ViewGroup.MarginLayoutParams
         if (layout.visibility == View.VISIBLE && params != null) {
+            layout.clearFocus()
+            liveSettingItemAdapter?.setFocusedItemIndex(-1)
+            liveSettingGroupAdapter?.setFocusedGroupIndex(-1)
             val viewObj = ViewObj(layout, params)
             val animator = ObjectAnimator.ofObject(viewObj, "marginRight", IntEvaluator(), params.rightMargin, -layout.layoutParams.width)
             animator.duration = 200
@@ -3261,84 +3356,25 @@ class LiveScreen : ScreenController() {
         return result
     }
 
-    fun showProgressBars(show: Boolean) {
-        sBar?.requestFocus()
-        if (show) {
-            ll_right_top_huikan?.visibility = View.VISIBLE
-            updateTopStatusVisibility()
-            backcontroller?.visibility = View.VISIBLE
-            ll_epg?.visibility = View.GONE
-        } else {
-            backcontroller?.visibility = View.GONE
-            ll_right_top_huikan?.visibility = View.GONE
-            updateTopStatusVisibility()
-            if (tip_epg1?.text != "暂无信息") {
-                ll_epg?.visibility = View.VISIBLE
-            }
-        }
+    private fun syncHuikanPlayUi() {
+        val playing = mVideoView?.isPlaying() == true
+        iv_play?.visibility = if (playing) View.INVISIBLE else View.VISIBLE
+        val iconRes = if (playing) R.drawable.vod_pause else R.drawable.icon_play
+        iv_playpause?.background = ContextCompat.getDrawable(context ?: this, iconRes)
+    }
 
-        iv_play?.setOnClickListener {
-            mVideoView?.start()
-            iv_play?.visibility = View.INVISIBLE
-            countDownTimer?.start()
-            iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.vod_pause)
-        }
-
-        iv_playpause?.setOnClickListener {
-            if (mVideoView?.isPlaying() == true) {
-                mVideoView?.pause()
-                countDownTimer?.cancel()
-                iv_play?.visibility = View.VISIBLE
-                iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.icon_play)
-            } else {
-                mVideoView?.start()
-                iv_play?.visibility = View.INVISIBLE
-                countDownTimer?.start()
-                iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.vod_pause)
-            }
-        }
-
-        sBar?.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onStopTrackingTouch(arg0: SeekBar?) {}
-            override fun onStartTrackingTouch(arg0: SeekBar?) {}
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromuser: Boolean) {
-                if (fromuser) {
-                    if (countDownTimer != null) {
-                        mVideoView?.seekTo(progress.toLong())
-                        countDownTimer?.cancel()
-                        countDownTimer?.start()
-                    }
-                }
-            }
-        })
-
-        sBar?.setOnKeyListener { _, keycode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                if (keycode == KeyEvent.KEYCODE_DPAD_CENTER || keycode == KeyEvent.KEYCODE_ENTER) {
-                    if (mVideoView?.isPlaying() == true) {
-                        mVideoView?.pause()
-                        countDownTimer?.cancel()
-                        iv_play?.visibility = View.VISIBLE
-                        iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.icon_play)
-                    } else {
-                        mVideoView?.start()
-                        iv_play?.visibility = View.INVISIBLE
-                        countDownTimer?.start()
-                        iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.vod_pause)
-                    }
-                }
-            }
-            false
-        }
-
+    private fun toggleHuikanPlayback() {
         if (mVideoView?.isPlaying() == true) {
-            iv_play?.visibility = View.INVISIBLE
-            iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.vod_pause)
+            mVideoView?.pause()
+            countDownTimer3?.cancel()
         } else {
-            iv_play?.visibility = View.VISIBLE
-            iv_playpause?.background = ContextCompat.getDrawable(context ?: this, R.drawable.icon_play)
+            mVideoView?.start()
+            restartHuikanHideTimer()
         }
+        syncHuikanPlayUi()
+    }
 
+    private fun restartHuikanHideTimer() {
         if (countDownTimer3 == null) {
             countDownTimer3 = object : CountDownTimer(postTimeout.toLong(), 1000) {
                 override fun onTick(arg0: Long) {
@@ -3351,7 +3387,7 @@ class LiveScreen : ScreenController() {
 
                 override fun onFinish() {
                     if (backcontroller?.visibility == View.VISIBLE) {
-                        backcontroller?.visibility = View.GONE
+                        showProgressBars(false)
                     }
                 }
             }
@@ -3359,6 +3395,58 @@ class LiveScreen : ScreenController() {
             countDownTimer3?.cancel()
         }
         countDownTimer3?.start()
+    }
+
+    private fun bindHuikanControls() {
+        iv_play?.setOnClickListener {
+            mVideoView?.start()
+            syncHuikanPlayUi()
+            restartHuikanHideTimer()
+        }
+
+        iv_playpause?.setOnClickListener {
+            toggleHuikanPlayback()
+        }
+
+        sBar?.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onStopTrackingTouch(arg0: SeekBar?) {}
+            override fun onStartTrackingTouch(arg0: SeekBar?) {}
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromuser: Boolean) {
+                if (!fromuser) return
+                mVideoView?.seekTo(progress.toLong())
+                tv_currentpos?.text = durationToString(progress)
+                restartHuikanHideTimer()
+            }
+        })
+
+        sBar?.setOnKeyListener { _, keycode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN && isLiveConfirmKey(keycode)) {
+                toggleHuikanPlayback()
+                return@setOnKeyListener true
+            }
+            false
+        }
+    }
+
+    fun showProgressBars(show: Boolean) {
+        if (show) {
+            ll_right_top_huikan?.visibility = View.VISIBLE
+            updateTopStatusVisibility()
+            backcontroller?.visibility = View.VISIBLE
+            ll_epg?.visibility = View.GONE
+            sBar?.requestFocus()
+            bindHuikanControls()
+            syncHuikanPlayUi()
+            restartHuikanHideTimer()
+        } else {
+            countDownTimer3?.cancel()
+            backcontroller?.visibility = View.GONE
+            ll_right_top_huikan?.visibility = View.GONE
+            updateTopStatusVisibility()
+            if (tip_epg1?.text != "暂无信息") {
+                ll_epg?.visibility = View.VISIBLE
+            }
+        }
     }
 
     /**

@@ -2,10 +2,12 @@ package com.github.tvbox.osc.ui.dialog
 
 import android.app.Activity
 import android.content.Context
+import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.util.FastClickCheckUtil
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.util.SubtitleHelper
 
 class SubtitleDialog(context: Context) : BaseDialog(context) {
@@ -169,6 +171,14 @@ class SubtitleDialog(context: Context) : BaseDialog(context) {
             dismiss()
             mSubtitleViewListener?.setTextStyle(style)
             Toast.makeText(context, "设置样式成功", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun show() {
+        super.show()
+        if (ScreenUtils.isTv(context)) {
+            val initial = if (selectInternal?.visibility == View.VISIBLE) selectInternal else selectLocal
+            initial?.post { initial.requestFocus() }
         }
     }
 

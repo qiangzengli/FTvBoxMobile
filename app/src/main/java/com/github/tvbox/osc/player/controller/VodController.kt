@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -245,21 +246,7 @@ class VodController(context: Context) : BaseController(context) {
                     mProgressRoot?.visibility = GONE
                 }
                 1002 -> { // 显示底部菜单
-                    updateDanmuSearchUiBtn()
-                    hidePauseRoot()
-                    mPlayTitle?.visibility = GONE
-                    mBottomRoot?.visibility = VISIBLE
-                    mTopRoot1?.visibility = VISIBLE
-                    mTopRoot2?.visibility = VISIBLE
-                    mPlayLoadNetSpeedRightTop?.visibility = VISIBLE
-                    if (Hawk.get(HawkConfig.SCREEN_DISPLAY, GONE) == GONE) {
-                        mPlayPauseTime?.visibility = VISIBLE
-                    } else {
-                        net_play_speed?.visibility = GONE
-                    }
-                    val isPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-                    backBtn?.visibility = if (ScreenUtils.isTv(context) || isPortrait) INVISIBLE else VISIBLE
-                    showLockView()
+                    showBottomControls()
                 }
                 1003 -> { // 隐藏底部菜单
                     mBottomRoot?.visibility = GONE
@@ -848,7 +835,56 @@ class VodController(context: Context) : BaseController(context) {
         }
         mScreenDisplay?.nextFocusRightId = R.id.play_next
         mNextBtn?.nextFocusLeftId = R.id.screen_display
-        com.fbox.mobile.MobilePlayerControls.install(this)
+        if (ScreenUtils.isTv(context)) {
+            configureTvControls()
+        } else {
+            com.fbox.mobile.MobilePlayerControls.install(this)
+        }
+    }
+
+    private fun configureTvControls() {
+        backBtn?.visibility = INVISIBLE
+        backBtn?.isFocusable = false
+        mLockView?.visibility = INVISIBLE
+        mLockView?.isFocusable = false
+        mLandscapePortraitBtn?.visibility = GONE
+        mLandscapePortraitBtn?.isFocusable = false
+        mPlayBtnGroup?.let { group ->
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i)
+                if (child is TextView && child.id != R.id.play_label && child.id != R.id.play_time_start_end_text) {
+                    child.gravity = Gravity.CENTER
+                }
+            }
+        }
+        updateTvControlFocusOrder()
+    }
+
+    private fun visiblePlayControls(): List<View> {
+        val group = mPlayBtnGroup ?: return emptyList()
+        val result = ArrayList<View>()
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            if (child.visibility == VISIBLE && child.isFocusable) {
+                result.add(child)
+            }
+        }
+        return result
+    }
+
+    private fun updateTvControlFocusOrder() {
+        val visible = visiblePlayControls()
+        val hasParse = mParseRoot?.visibility == VISIBLE && (mGridParseView?.adapter?.itemCount ?: 0) > 0
+        val downTarget = if (hasParse) R.id.mGridParseView else R.id.seekBar
+        visible.forEachIndexed { index, view ->
+            view.nextFocusLeftId = visible[(index + visible.size - 1) % visible.size].id
+            view.nextFocusRightId = visible[(index + 1) % visible.size].id
+            view.nextFocusDownId = downTarget
+            view.nextFocusUpId = view.id
+        }
+        val seekUpTarget = if (hasParse) R.id.mGridParseView else (visible.firstOrNull()?.id ?: R.id.play_next)
+        mSeekBar?.nextFocusUpId = seekUpTarget
+        mSeekBar?.nextFocusDownId = R.id.seekBar
     }
 
     private fun showSkipTimeDialog(key: String, title: String) {
@@ -958,15 +994,53 @@ class VodController(context: Context) : BaseController(context) {
         input.setOnEditorActionListener { _, action, _ ->
             if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { submit(); true } else false
         }
+        val isTv = ScreenUtils.isTv(activity)
         val actions = android.widget.LinearLayout(activity).apply { gravity = android.view.Gravity.END }
-        val reset = com.fbox.mobile.MobileSheets.action(activity, "不跳过$title").apply { setOnClickListener { save(0) } }
-        val confirm = com.fbox.mobile.MobileSheets.action(activity, "保存${title}时长").apply { setOnClickListener { submit() } }
-        com.fbox.mobile.MobileActions.bind(reset, R.drawable.ic_action_reset, "不跳过$title")
-        com.fbox.mobile.MobileActions.bind(confirm, R.drawable.ic_action_save, "保存${title}时长")
-        actions.addView(reset, android.widget.LinearLayout.LayoutParams(com.fbox.mobile.MobileSheets.dp(activity, 48f), -2).apply {
+        val reset = if (isTv) {
+            TextView(activity).apply {
+                text = "不跳过$title"
+                contentDescription = "不跳过$title"
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                gravity = android.view.Gravity.CENTER
+                isFocusable = true
+                minimumHeight = com.fbox.mobile.MobileSheets.dp(activity, 48f)
+                val padH = com.fbox.mobile.MobileSheets.dp(activity, 16f)
+                setPadding(padH, 0, padH, 0)
+                setBackgroundResource(R.drawable.mobile_surface)
+                setOnClickListener { save(0) }
+            }
+        } else {
+            com.fbox.mobile.MobileSheets.action(activity, "不跳过$title").apply {
+                setOnClickListener { save(0) }
+                com.fbox.mobile.MobileActions.bind(this, R.drawable.ic_action_reset, "不跳过$title")
+            }
+        }
+        val confirm = if (isTv) {
+            TextView(activity).apply {
+                text = "保存"
+                contentDescription = "保存${title}时长"
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                gravity = android.view.Gravity.CENTER
+                isFocusable = true
+                minimumHeight = com.fbox.mobile.MobileSheets.dp(activity, 48f)
+                val padH = com.fbox.mobile.MobileSheets.dp(activity, 20f)
+                setPadding(padH, 0, padH, 0)
+                setBackgroundResource(R.drawable.mobile_accent)
+                setOnClickListener { submit() }
+            }
+        } else {
+            com.fbox.mobile.MobileSheets.action(activity, "保存${title}时长").apply {
+                setOnClickListener { submit() }
+                com.fbox.mobile.MobileActions.bind(this, R.drawable.ic_action_save, "保存${title}时长")
+            }
+        }
+        val btnWidth = if (isTv) -2 else com.fbox.mobile.MobileSheets.dp(activity, 48f)
+        actions.addView(reset, android.widget.LinearLayout.LayoutParams(btnWidth, -2).apply {
             marginEnd = com.fbox.mobile.MobileSheets.dp(activity, 8f)
         })
-        actions.addView(confirm, android.widget.LinearLayout.LayoutParams(com.fbox.mobile.MobileSheets.dp(activity, 48f), -2))
+        actions.addView(confirm, android.widget.LinearLayout.LayoutParams(btnWidth, -2))
         body.addView(actions, android.widget.LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = com.fbox.mobile.MobileSheets.dp(activity, 12f)
         })
@@ -1069,10 +1143,13 @@ class VodController(context: Context) : BaseController(context) {
             mPlayerTimeSkipBtn?.visibility = View.VISIBLE
             mPlayerTimeResetBtn?.visibility = View.VISIBLE
         }
+        if (ScreenUtils.isTv(context)) {
+            updateTvControlFocusOrder()
+        }
     }
 
     fun initLandscapePortraitBtnInfo() {
-        val isPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val isPortrait = !ScreenUtils.isTv(context) && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         // The landscape back button occupies the top start corner; keep the title beside it.
         val titleInset = if (!isPortrait && !ScreenUtils.isTv(context)) {
             com.fbox.mobile.MobileSheets.dp(context, 48f)
@@ -1102,7 +1179,8 @@ class VodController(context: Context) : BaseController(context) {
     }
 
     private fun updatePortraitMenu(isPortrait: Boolean) {
-        if (isPortrait) {
+        val portrait = !ScreenUtils.isTv(context) && isPortrait
+        if (portrait) {
             mParseRoot?.visibility = GONE
             mPlayLabel?.visibility = GONE
             mPlayrefresh?.visibility = GONE
@@ -1132,13 +1210,20 @@ class VodController(context: Context) : BaseController(context) {
         mZimuBtn?.visibility = VISIBLE
         mScreenDisplay?.visibility = VISIBLE
         mCastBtn?.visibility = if (Build.VERSION.SDK_INT < 30) GONE else VISIBLE
+        if (ScreenUtils.isTv(context)) {
+            mLandscapePortraitBtn?.visibility = GONE
+        }
         if (mPlayerConfig != null) updatePlayerCfgView()
         updateDanmuBtn()
         updateDanmuSearchUiBtn()
+        if (ScreenUtils.isTv(context)) {
+            updateTvControlFocusOrder()
+        }
     }
 
     fun setLandscapePortrait() {
         val act = mActivity ?: return
+        if (ScreenUtils.isTv(act)) return
         if (act.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
             mLandscapePortraitBtn?.text = "竖屏"
             act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -1165,8 +1250,11 @@ class VodController(context: Context) : BaseController(context) {
 
     fun showParse(userJxList: Boolean) {
         showParse = userJxList
-        val isPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val isPortrait = !ScreenUtils.isTv(context) && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         mParseRoot?.visibility = if (showParse && !isPortrait) VISIBLE else GONE
+        if (ScreenUtils.isTv(context)) {
+            updateTvControlFocusOrder()
+        }
     }
 
     fun setPlayerConfig(playerCfg: JSONObject?) {
@@ -1190,6 +1278,9 @@ class VodController(context: Context) : BaseController(context) {
             mPlayerTimeSkipBtn?.text = if (end == 0) "片尾" else stringForTime(end * 1000)
             mAudioTrackBtn?.visibility = if (playerType == 1 || playerType == 2) VISIBLE else GONE
             mVideoTrackBtn?.visibility = if (playerType == 1 || playerType == 2) VISIBLE else GONE
+            if (ScreenUtils.isTv(context)) {
+                updateTvControlFocusOrder()
+            }
         } catch (e: JSONException) {
             e.printStackTrace()
         }
@@ -1229,12 +1320,14 @@ class VodController(context: Context) : BaseController(context) {
         if (mDanmuSettingBtn == null) return
         mDanmuSettingBtn?.visibility = VISIBLE
         updatePlayLabelVisibility()
+        if (ScreenUtils.isTv(context)) updateTvControlFocusOrder()
     }
 
     fun updateDanmuSearchUiBtn() {
         if (mDanmuSearchUiBtn == null) return
         mDanmuSearchUiBtn?.visibility = VISIBLE
         updatePlayLabelVisibility()
+        if (ScreenUtils.isTv(context)) updateTvControlFocusOrder()
     }
 
     private fun updatePlayLabelVisibility() {
@@ -1480,16 +1573,55 @@ class VodController(context: Context) : BaseController(context) {
         return mBottomRoot?.visibility == VISIBLE
     }
 
+    private fun showBottomControls() {
+        updateDanmuSearchUiBtn()
+        hidePauseRoot()
+        mPlayTitle?.visibility = GONE
+        mBottomRoot?.visibility = VISIBLE
+        mTopRoot1?.visibility = VISIBLE
+        mTopRoot2?.visibility = VISIBLE
+        mPlayLoadNetSpeedRightTop?.visibility = VISIBLE
+        if (Hawk.get(HawkConfig.SCREEN_DISPLAY, GONE) == GONE) {
+            mPlayPauseTime?.visibility = VISIBLE
+        } else {
+            net_play_speed?.visibility = GONE
+        }
+        val isPortrait = !ScreenUtils.isTv(context) && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        backBtn?.visibility = if (ScreenUtils.isTv(context) || isPortrait) INVISIBLE else VISIBLE
+        showLockView()
+        if (ScreenUtils.isTv(context)) {
+            updateTvControlFocusOrder()
+        }
+    }
+
+    private fun focusMenuTarget(target: View?) {
+        val visible = visiblePlayControls()
+        val focusTarget = if (target != null && target.visibility == VISIBLE && target.isFocusable) {
+            target
+        } else {
+            visible.firstOrNull()
+        }
+        mBottomRoot?.post {
+            if (!isBottomVisible()) return@post
+            if (focusTarget != null && focusTarget.visibility == VISIBLE && focusTarget.requestFocus()) {
+                return@post
+            }
+            mSeekBar?.requestFocus()
+        }
+    }
+
     fun showBottom() {
+        mHandler.removeMessages(1002)
         mHandler.removeMessages(1003)
-        mHandler.sendEmptyMessage(1002)
-        mNextBtn?.requestFocus()
+        showBottomControls()
+        focusMenuTarget(mNextBtn)
     }
 
     fun showUpBottom() {
+        mHandler.removeMessages(1002)
         mHandler.removeMessages(1003)
-        mHandler.sendEmptyMessage(1002)
-        mPlayerTimeStartBtn?.requestFocus()
+        showBottomControls()
+        focusMenuTarget(mPlayerTimeStartBtn)
     }
 
     fun hideBottom() {
@@ -1523,6 +1655,7 @@ class VodController(context: Context) : BaseController(context) {
                     || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
                     || keyCode == KeyEvent.KEYCODE_DPAD_CENTER
                     || keyCode == KeyEvent.KEYCODE_ENTER
+                    || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
                     || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         ) {
             showBottom()
@@ -1531,16 +1664,37 @@ class VodController(context: Context) : BaseController(context) {
         }
         val isInPlayback = isInPlaybackState()
         if (action == KeyEvent.ACTION_DOWN) {
-            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
+            ) {
                 if (isInPlayback) {
-                    tvSlideStart(if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
+                    val dir = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) 1 else -1
+                    tvSlideStart(dir)
                     return true
                 }
-            } else if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+            } else if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
+                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            ) {
                 if (isInPlayback) {
                     if (event.repeatCount == 0) togglePlay()
                     return true
                 }
+            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) {
+                if (isInPlayback) {
+                    if (!mControlWrapper.isPlaying()) mControlWrapper.start()
+                    return true
+                }
+            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) {
+                if (isInPlayback) {
+                    if (mControlWrapper.isPlaying()) mControlWrapper.pause()
+                    return true
+                }
+            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT && event.repeatCount == 0) {
+                listener?.playNext(false)
+                return true
+            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS && event.repeatCount == 0) {
+                listener?.playPre()
+                return true
             } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
                 if (!isBottomVisible()) {
                     showBottom()
@@ -1549,9 +1703,17 @@ class VodController(context: Context) : BaseController(context) {
                 }
             }
         } else if (action == KeyEvent.ACTION_UP) {
-            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
+            ) {
                 if (isInPlayback) {
                     tvSlideStop()
+                    return true
+                }
+            } else if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
+                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            ) {
+                if (isInPlayback) {
                     return true
                 }
             }

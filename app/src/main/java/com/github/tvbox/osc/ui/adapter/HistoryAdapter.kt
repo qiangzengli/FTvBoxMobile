@@ -15,7 +15,11 @@ import com.github.tvbox.osc.util.ImgUtil
 import me.jessyan.autosize.utils.AutoSizeUtils
 import java.util.ArrayList
 
-class HistoryAdapter : BaseQuickAdapter<VodInfo, BaseViewHolder>(R.layout.item_library_mobile, ArrayList()) {
+class HistoryAdapter @JvmOverloads constructor(useGridLayout: Boolean = false) :
+    BaseQuickAdapter<VodInfo, BaseViewHolder>(
+        if (useGridLayout) R.layout.item_grid else R.layout.item_library_mobile,
+        ArrayList()
+    ) {
 
     override fun convert(helper: BaseViewHolder, item: VodInfo?) {
         if (item == null) return
@@ -24,9 +28,12 @@ class HistoryAdapter : BaseQuickAdapter<VodInfo, BaseViewHolder>(R.layout.item_l
 
         val tvYear = helper.getView<TextView>(R.id.tvYear)
         val bean = ApiConfig.get().getSource(item.sourceKey)
-        tvYear.text = bean?.name ?: "搜"
+        val sourceName = bean?.name ?: "搜"
+        tvYear.text = sourceName
+        tvYear.visibility = if (sourceName.isEmpty()) View.GONE else View.VISIBLE
         helper.setGone(R.id.tvLang, false)
         helper.setGone(R.id.tvArea, false)
+        helper.setGone(R.id.tvActor, false)
         val hasNote = !item.note.isNullOrEmpty()
         helper.setGone(R.id.tvNote, hasNote)
         if (hasNote) {

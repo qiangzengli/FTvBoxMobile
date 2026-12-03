@@ -32,14 +32,17 @@ import com.github.tvbox.osc.bean.Movie
 import com.github.tvbox.osc.bean.SourceBean
 import com.github.tvbox.osc.event.RefreshEvent
 import com.github.tvbox.osc.event.ServerEvent
+import com.github.tvbox.osc.server.ControlManager
 import com.github.tvbox.osc.ui.adapter.PinyinAdapter
 import com.github.tvbox.osc.ui.adapter.SearchAdapter
 import com.github.tvbox.osc.ui.dialog.RemoteDialog
 import com.github.tvbox.osc.ui.dialog.SearchCheckboxDialog
+import com.github.tvbox.osc.ui.tv.QRCodeGen
 import com.github.tvbox.osc.ui.tv.widget.SearchKeyboard
 import com.github.tvbox.osc.util.FastClickCheckUtil
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.HistoryHelper
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.util.SearchHelper
 import com.github.tvbox.osc.viewmodel.SourceViewModel
 import com.google.gson.Gson
@@ -150,21 +153,28 @@ class SearchScreen : ScreenController() {
         if (searchPaused) {
             resumePausedSearches()
         }
+        updateSearchRemoteQr()
         requestSearchFocusWhenReady()
         applySearchWordMode()
         refreshSearchHistoryWords()
         val currentHots = hots
-        if (currentHots != null && currentHots.isNotEmpty()) {
+        if (currentHots != null && currentHots.isNotEmpty() && (etSearch?.text?.isNullOrEmpty() != false)) {
             hotWordAdapter?.setNewData(currentHots)
         }
     }
 
     private fun requestSearchFocusWhenReady() {
-        if (!showingResults && etSearch != null) etSearch?.requestFocus()
+        if (showingResults) return
+        if (ScreenUtils.isTv(this)) {
+            keyboard?.post { keyboard?.requestKeyboardFocus() }
+        } else if (etSearch != null) {
+            etSearch?.requestFocus()
+        }
     }
 
     private fun initView() {
         EventBus.getDefault().register(this)
+        val isTv = ScreenUtils.isTv(this)
         llLayout = findViewById(R.id.llLayout)
         llHistoryWord = findViewById(R.id.llHistoryWord)
         etSearch = findViewById(R.id.etSearch)
@@ -176,6 +186,19 @@ class SearchScreen : ScreenController() {
         mGridViewWord = findViewById(R.id.mGridViewWord)
         historyWordGrid = findViewById(R.id.historyWordGrid)
         tvHistoryClear = findViewById(R.id.tvHistoryClear)
+        if (isTv) {
+            findViewById<View>(R.id.mobileSearchBack)?.visibility = View.GONE
+            keyboard?.visibility = View.VISIBLE
+            findViewById<View>(R.id.remoteRoot)?.visibility = View.VISIBLE
+            etSearch?.showSoftInputOnFocus = false
+            etSearch?.setOnClickListener {
+                etSearch?.showSoftInputOnFocus = true
+                etSearch?.requestFocus()
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(etSearch, InputMethodManager.SHOW_IMPLICIT)
+            }
+            updateSearchRemoteQr()
+        }
         mGridViewWord?.setHasFixedSize(true)
         wordAdapter = PinyinAdapter()
         hotWordAdapter = PinyinAdapter()
@@ -193,15 +216,62 @@ class SearchScreen : ScreenController() {
         if (Hawk.get(HawkConfig.SEARCH_VIEW, 0) == 0) {
             mGridView?.layoutManager = V7LinearLayoutManager(this.mContext, 1, false)
         } else {
-            mGridView?.layoutManager = V7GridLayoutManager(this.mContext, 3)
+            mGridView?.layoutManager = V7GridLayoutManager(this.mContext, if (isTv) 4 else 3)
         }
         searchAdapter = SearchAdapter()
         mGridView?.adapter = searchAdapter
+        if (isTv) {
+            mGridView?.setOnItemListener(object : TvRecyclerView.OnItemListener {
+                override fun onItemPreSelected(parent: TvRecyclerView, itemView: View?, position: Int) {
+                    itemView?.animate()?.scaleX(1.0f)?.scaleY(1.0f)?.setDuration(150)?.start()
+                }
+
+                override fun onItemSelected(parent: TvRecyclerView, itemView: View?, position: Int) {
+                    itemView?.bringToFront()
+                    itemView?.animate()?.scaleX(1.04f)?.scaleY(1.04f)?.setDuration(150)?.start()
+                }
+
+                override fun onItemClick(parent: TvRecyclerView, itemView: View?, position: Int) {}
+            })
+        }
         searchAdapter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, view, position ->
             FastClickCheckUtil.check(view)
             val video = searchAdapter?.data?.getOrNull(position)
             if (video != null) {
                 openSearchVideo(video)
+            }
+        }
+        keyboard?.setOnSearchKeyListener { pos, key ->
+            when {
+                pos == 0 || key == "远程搜索" -> {
+                    remoteDialog?.dismiss()
+                    remoteDialog = RemoteDialog(this@SearchScreen).also { it.show() }
+                }
+                pos == 1 || key == "删除" -> {
+                    val current = etSearch?.text?.toString() ?: ""
+                    if (current.isNotEmpty()) {
+                        val next = current.substring(0, current.length - 1)
+                        etSearch?.setText(next)
+                        etSearch?.setSelection(next.length)
+                        if (next.isEmpty()) {
+                            if (showingResults) resetSearchResults()
+                            restoreHotWords()
+                        } else {
+                            loadRec(next)
+                        }
+                    } else if (showingResults) {
+                        resetSearchResults()
+                    }
+                }
+                else -> {
+                    val next = (etSearch?.text?.toString() ?: "") + key
+                    etSearch?.setText(next)
+                    etSearch?.setSelection(next.length)
+                    if (showingResults) {
+                        showSearchResults(false)
+                    }
+                    loadRec(next)
+                }
             }
         }
         tvHistoryClear?.setOnClickListener { v ->
@@ -214,12 +284,16 @@ class SearchScreen : ScreenController() {
         tvClear?.setOnClickListener {
             resetSearchResults()
             etSearch?.setText("")
-            etSearch?.requestFocus()
+            restoreHotWords()
+            if (isTv) keyboard?.requestKeyboardFocus() else etSearch?.requestFocus()
         }
         etSearch?.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(value: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(value: CharSequence?, start: Int, before: Int, count: Int) {
                 tvClear?.visibility = if (value.isNullOrEmpty()) View.GONE else View.VISIBLE
+                if (isTv && value.isNullOrEmpty()) {
+                    restoreHotWords()
+                }
             }
             override fun afterTextChanged(value: Editable?) {}
         })
@@ -302,13 +376,38 @@ class SearchScreen : ScreenController() {
             aggregateSearchModeInited = true
             wordsSwitch?.text = "热门搜索"
             wordsSwitch?.isClickable = false
-            mGridViewWord?.layoutManager = V7GridLayoutManager(this, 2)
+            mGridViewWord?.layoutManager = V7GridLayoutManager(this, if (ScreenUtils.isTv(this)) 3 else 2)
             mGridViewWord?.isNestedScrollingEnabled = false
             mGridViewWord?.setHasFixedSize(false)
             mGridViewWord?.adapter = hotWordAdapter
         }
         showSearchResults(showingResults && !aggregateSearchMode)
         refreshSearchHistoryWords()
+    }
+
+    private fun restoreHotWords() {
+        setNormalWordTitle()
+        val currentHots = hots
+        if (!currentHots.isNullOrEmpty()) {
+            setHotWordsData(currentHots)
+        }
+    }
+
+    private fun updateSearchRemoteQr() {
+        if (!ScreenUtils.isTv(this)) return
+        val addressView = findViewById<TextView>(R.id.tvAddress) ?: return
+        val qrView = findViewById<ImageView>(R.id.ivQRCode) ?: return
+        ControlManager.get().startServer()
+        val address = ControlManager.get().getAddress(false)
+        addressView.text = if (address.isNotEmpty()) {
+            "扫码或浏览器访问推送搜索\n$address"
+        } else {
+            "远程搜索服务启动中..."
+        }
+        if (address.isNotEmpty()) {
+            val size = resources.getDimensionPixelSize(R.dimen.vs_100).takeIf { it > 0 } ?: MobileSheets.dp(this, 88f)
+            qrView.setImageBitmap(QRCodeGen.generateBitmap(address, size, size))
+        }
     }
 
     private fun setHotWordsData(data: ArrayList<String>) {
@@ -323,7 +422,8 @@ class SearchScreen : ScreenController() {
             grid.removeAllViews()
             findViewById<View>(R.id.mobileSearchHistoryEmpty)?.visibility = if (history.isEmpty()) View.VISIBLE else View.GONE
             tvHistoryClear?.visibility = if (history.isEmpty()) View.GONE else View.VISIBLE
-            val itemHeight = MobileSheets.dp(this, 48f)
+            val isTv = ScreenUtils.isTv(this)
+            val itemHeight = MobileSheets.dp(this, if (isTv) 40f else 48f)
             val gap = MobileSheets.dp(this, 8f)
             val padding = MobileSheets.dp(this, 12f)
             val availableWidth = grid.width
@@ -338,6 +438,8 @@ class SearchScreen : ScreenController() {
                     gravity = Gravity.CENTER
                     setTextColor(-0x19150e)
                     textSize = 14f
+                    isFocusable = true
+                    isClickable = true
                     setPadding(padding, 0, padding, 0)
                     setBackgroundResource(R.drawable.mobile_surface)
                 }
@@ -415,6 +517,9 @@ class SearchScreen : ScreenController() {
         }
         if (showingResults) {
             resetSearchResults()
+            if (ScreenUtils.isTv(this)) {
+                keyboard?.requestKeyboardFocus()
+            }
             return
         }
         super.onBackPressed()
@@ -449,7 +554,8 @@ class SearchScreen : ScreenController() {
                                 .get("keyword_txt").asString
                             hotsList.add(keywordTxt.trim())
                         }
-                        wordsSwitch?.text = "猜你 想搜"
+                        if (isFinishing || isDestroyed || etSearch?.text.isNullOrEmpty()) return
+                        wordsSwitch?.text = "猜你想搜"
                         setHotWordsData(hotsList)
                         mGridViewWord?.smoothScrollToPosition(0)
                     } catch (th: Throwable) {
@@ -553,6 +659,8 @@ class SearchScreen : ScreenController() {
     fun server(event: ServerEvent) {
         if (event.type == ServerEvent.SERVER_SEARCH) {
             startSearch(event.obj as? String)
+        } else if (event.type == ServerEvent.SERVER_SUCCESS) {
+            updateSearchRemoteQr()
         }
     }
 
@@ -694,6 +802,11 @@ class SearchScreen : ScreenController() {
             showSuccess()
             mGridView?.visibility = View.VISIBLE
             searchAdapter?.setNewData(data)
+            if (ScreenUtils.isTv(this) && keyboard?.hasFocus() != true) {
+                mGridView?.post {
+                    mGridView?.getChildAt(0)?.requestFocus() ?: mGridView?.requestFocus()
+                }
+            }
         }
     }
 

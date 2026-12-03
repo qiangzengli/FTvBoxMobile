@@ -9,6 +9,7 @@ import android.widget.TextView
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.bean.MovieSort
 import com.github.tvbox.osc.ui.adapter.GridFilterKVAdapter
+import com.github.tvbox.osc.util.ScreenUtils
 import com.owen.tvrecyclerview.widget.TvRecyclerView
 import com.owen.tvrecyclerview.widget.V7GridLayoutManager
 import java.util.ArrayList
@@ -52,7 +53,8 @@ class GridFilterDialog(context: Context) : BaseDialog(context) {
             val gridView = line.findViewById<TvRecyclerView>(R.id.mFilterKv)
             val widthDp = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density
             val fontScale = context.resources.configuration.fontScale
-            val columns = Math.max(1, Math.min(3, (widthDp / (112 * Math.max(1f, fontScale))).toInt()))
+            val maxCols = if (ScreenUtils.isTv(context)) 5 else 3
+            val columns = Math.max(1, Math.min(maxCols, (widthDp / (112 * Math.max(1f, fontScale))).toInt()))
             gridView.setHasFixedSize(false)
             gridView.isNestedScrollingEnabled = false
             gridView.layoutManager = V7GridLayoutManager(context, columns)
@@ -84,5 +86,10 @@ class GridFilterDialog(context: Context) : BaseDialog(context) {
     override fun show() {
         selectChange = false
         super.show()
+        if (ScreenUtils.isTv(context) && filterRoot.childCount > 0) {
+            filterRoot.post {
+                filterRoot.getChildAt(0)?.findViewById<View>(R.id.mFilterKv)?.requestFocus()
+            }
+        }
     }
 }

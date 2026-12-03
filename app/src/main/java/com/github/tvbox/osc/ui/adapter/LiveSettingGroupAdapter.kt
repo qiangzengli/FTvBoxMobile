@@ -44,8 +44,12 @@ class LiveSettingGroupAdapter : BaseQuickAdapter<LiveSettingGroup, BaseViewHolde
     }
 
     fun setFocusedGroupIndex(focusedGroupIndex: Int) {
+        val preFocusedPosition = findPositionByGroupIndex(this.focusedGroupIndex)
         this.focusedGroupIndex = if (findPositionByGroupIndex(focusedGroupIndex) != -1) focusedGroupIndex else -1
         val focusedPosition = findPositionByGroupIndex(this.focusedGroupIndex)
+        if (preFocusedPosition != -1 && preFocusedPosition != focusedPosition) {
+            notifyItemChanged(preFocusedPosition)
+        }
         if (focusedPosition != -1) {
             notifyItemChanged(focusedPosition)
         } else {

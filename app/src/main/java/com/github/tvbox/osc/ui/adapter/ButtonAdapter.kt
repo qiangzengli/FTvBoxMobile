@@ -48,8 +48,11 @@ class ButtonAdapter<T : Any>(
     override fun onBindViewHolder(holder: SelectViewHolder, @SuppressLint("RecyclerView") position: Int) {
         val value = data[position]
         val item = holder.itemView.findViewById<TextView>(R.id.tvName)
+        val selected = position == select
+        holder.itemView.isSelected = selected
+        item.isSelected = selected
         item.text = dialogInterface.getDisplay(value)
-        if (position == select) {
+        if (selected) {
             item.setTextColor(-0xfd071f) // 0xff02f8e1
             item.typeface = Typeface.defaultFromStyle(Typeface.BOLD)
         } else {

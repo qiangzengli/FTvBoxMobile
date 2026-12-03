@@ -8,6 +8,7 @@ import com.github.tvbox.osc.cache.RoomDataManger
 import com.github.tvbox.osc.cache.VodCollect
 import com.github.tvbox.osc.ui.activity.CollectionScreen
 import com.github.tvbox.osc.ui.activity.HistoryScreen
+import com.github.tvbox.osc.util.ScreenUtils
 import java.util.ArrayList
 
 class ConfirmClearDialog(context: Context, type: String?) : BaseDialog(context) {
@@ -36,6 +37,9 @@ class ConfirmClearDialog(context: Context, type: String?) : BaseDialog(context) 
         }
         tvNo.setOnClickListener {
             dismiss()
+        }
+        if (ScreenUtils.isTv(context)) {
+            tvNo.post { tvNo.requestFocus() }
         }
     }
 }

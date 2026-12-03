@@ -2,12 +2,12 @@ package com.github.tvbox.osc.ui.tv.widget
 
 import android.content.Context
 import android.util.AttributeSet
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.AttrRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.platform.ComposeView
-import com.github.tvbox.osc.ui.compose.DEFAULT_KEYBOARD_KEYS
 import com.github.tvbox.osc.ui.compose.KeyboardLayout
 
 /**
@@ -22,13 +22,15 @@ class SearchKeyboard @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     private var searchKeyListener: OnSearchKeyListener? = null
+    private var composeView: ComposeView? = null
 
     init {
+        descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         initView()
     }
 
     private fun initView() {
-        val composeView = ComposeView(context).apply {
+        val view = ComposeView(context).apply {
             setContent {
                 MaterialTheme(colorScheme = darkColorScheme()) {
                     KeyboardLayout(
@@ -39,7 +41,12 @@ class SearchKeyboard @JvmOverloads constructor(
                 }
             }
         }
-        addView(composeView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        composeView = view
+        addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    fun requestKeyboardFocus(): Boolean {
+        return composeView?.requestFocus() == true || requestFocus()
     }
 
     fun setOnSearchKeyListener(listener: OnSearchKeyListener?) {

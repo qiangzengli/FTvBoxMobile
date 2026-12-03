@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.text.TextUtils
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -14,6 +15,7 @@ import com.github.tvbox.osc.api.DanmakuApi
 import com.github.tvbox.osc.bean.DanmuSearchResult
 import com.github.tvbox.osc.ui.adapter.SearchDanmuAdapter
 import com.github.tvbox.osc.util.FastClickCheckUtil
+import com.github.tvbox.osc.util.ScreenUtils
 import com.owen.tvrecyclerview.widget.TvRecyclerView
 import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
 import java.util.ArrayList
@@ -45,16 +47,27 @@ class SearchDanmuDialog(context: Context) : BaseDialog(context) {
         gridView.adapter = searchAdapter
         searchAdapter.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, view, position ->
             FastClickCheckUtil.check(view)
-            loadDanmu(searchAdapter.data[position])
+            val item = searchAdapter.data.getOrNull(position) ?: return@OnItemClickListener
+            loadDanmu(item)
         }
         searchAdapter.onItemChildClickListener = BaseQuickAdapter.OnItemChildClickListener { _, view, position ->
             if (view.id != R.id.danmuItem) return@OnItemChildClickListener
             FastClickCheckUtil.check(view)
-            loadDanmu(searchAdapter.data[position])
+            val item = searchAdapter.data.getOrNull(position) ?: return@OnItemChildClickListener
+            loadDanmu(item)
         }
         searchButton.setOnClickListener { view ->
             FastClickCheckUtil.check(view)
             search(searchInput.text.toString().trim())
+        }
+        if (ScreenUtils.isTv(context)) {
+            searchInput.showSoftInputOnFocus = false
+            searchInput.setOnClickListener {
+                searchInput.showSoftInputOnFocus = true
+                searchInput.requestFocus()
+                val imm = searchInput.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
+            }
         }
         searchAdapter.setNewData(ArrayList())
     }
@@ -67,7 +80,11 @@ class SearchDanmuDialog(context: Context) : BaseDialog(context) {
         val searchWord = word?.trim() ?: ""
         searchInput.setText(searchWord)
         searchInput.setSelection(searchWord.length)
-        searchInput.requestFocus()
+        if (ScreenUtils.isTv(context)) {
+            findViewById<View>(R.id.inputSubmit)?.requestFocus()
+        } else {
+            searchInput.requestFocus()
+        }
         search(searchWord)
     }
 

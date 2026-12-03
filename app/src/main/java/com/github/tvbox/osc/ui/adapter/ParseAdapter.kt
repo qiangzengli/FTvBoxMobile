@@ -14,14 +14,14 @@ class ParseAdapter : BaseQuickAdapter<ParseBean, BaseViewHolder>(R.layout.item_p
         if (item == null) return
         val tvParse = helper.getView<TextView>(R.id.tvParse)
         tvParse.visibility = View.VISIBLE
+        helper.itemView.isSelected = item.isDefault()
         if (item.isDefault()) {
             tvParse.setTextColor(mContext.resources.getColor(R.color.color_02F8E1))
         } else {
             tvParse.setTextColor(Color.WHITE)
         }
         tvParse.text = item.getName() ?: ""
-        if (helper.layoutPosition == 0) {
-            helper.itemView.nextFocusLeftId = R.id.screen_display
-        }
+        helper.itemView.nextFocusDownId = R.id.seekBar
+        helper.itemView.nextFocusLeftId = View.NO_ID
     }
 }

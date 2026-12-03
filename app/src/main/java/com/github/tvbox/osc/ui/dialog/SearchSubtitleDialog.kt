@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.text.TextUtils
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -17,6 +18,7 @@ import com.github.tvbox.osc.R
 import com.github.tvbox.osc.bean.Subtitle
 import com.github.tvbox.osc.ui.adapter.SearchSubtitleAdapter
 import com.github.tvbox.osc.util.FastClickCheckUtil
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.viewmodel.SubtitleViewModel
 import com.owen.tvrecyclerview.widget.TvRecyclerView
 import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
@@ -59,7 +61,7 @@ class SearchSubtitleDialog(private val mContext: Context) : BaseDialog(mContext)
         mGridView.adapter = searchAdapter
         searchAdapter.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, view, position ->
             FastClickCheckUtil.check(view)
-            val subtitle = searchAdapter.data[position]
+            val subtitle = searchAdapter.data.getOrNull(position) ?: return@OnItemClickListener
             // 加载字幕
             if (mSubtitleLoader != null) {
                 if (subtitle.getIsZip()) {
@@ -85,6 +87,15 @@ class SearchSubtitleDialog(private val mContext: Context) : BaseDialog(mContext)
             val wd = subtitleSearchEt.text.toString().trim()
             search(wd)
         }
+        if (ScreenUtils.isTv(context)) {
+            subtitleSearchEt.showSoftInputOnFocus = false
+            subtitleSearchEt.setOnClickListener {
+                subtitleSearchEt.showSoftInputOnFocus = true
+                subtitleSearchEt.requestFocus()
+                val imm = subtitleSearchEt.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(subtitleSearchEt, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
         searchAdapter.setNewData(ArrayList())
     }
 
@@ -96,7 +107,11 @@ class SearchSubtitleDialog(private val mContext: Context) : BaseDialog(mContext)
         cleanWd = cleanWd.substring(0, finalLen).trim()
         subtitleSearchEt.setText(cleanWd)
         subtitleSearchEt.setSelection(cleanWd.length)
-        subtitleSearchEt.requestFocus()
+        if (ScreenUtils.isTv(context)) {
+            subtitleSearchBtn.requestFocus()
+        } else {
+            subtitleSearchEt.requestFocus()
+        }
         search(cleanWd)
     }
 

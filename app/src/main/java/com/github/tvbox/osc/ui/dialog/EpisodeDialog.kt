@@ -12,6 +12,7 @@ import com.chad.library.adapter.base.BaseViewHolder
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.bean.VodInfo
 import com.github.tvbox.osc.util.FastClickCheckUtil
+import com.github.tvbox.osc.util.ScreenUtils
 import com.owen.tvrecyclerview.widget.TvRecyclerView
 import com.owen.tvrecyclerview.widget.V7GridLayoutManager
 import java.util.ArrayList
@@ -102,9 +103,14 @@ class EpisodeDialog(
                     Rect(0, 0, selectedView.width, selectedView.height),
                     true
                 )
+                if (ScreenUtils.isTv(context)) {
+                    selectedView.requestFocus()
+                }
             } else if (retryCount < 3) {
                 scrollToSelectedPosition(layoutManager)
                 requestSelectedEpisodeFocus(episodeList, layoutManager, retryCount + 1)
+            } else if (ScreenUtils.isTv(context)) {
+                episodeList.requestFocus()
             }
         }, 50)
     }
@@ -122,7 +128,8 @@ class EpisodeDialog(
         val itemPadding = com.fbox.mobile.MobileSheets.dp(context, 24f)
         val itemMargin = com.fbox.mobile.MobileSheets.dp(context, 8f)
         val itemWidth = maxTextWidth + itemPadding + itemMargin
-        return Math.max(1, Math.min(4, gridWidth / Math.max(1, itemWidth)))
+        val maxCols = if (ScreenUtils.isTv(context)) 6 else 4
+        return Math.max(1, Math.min(maxCols, gridWidth / Math.max(1, itemWidth)))
     }
 
     private class EpisodeAdapter(private val selectedPosition: Int) :

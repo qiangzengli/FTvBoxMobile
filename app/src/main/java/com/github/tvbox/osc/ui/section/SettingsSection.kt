@@ -1,5 +1,7 @@
 package com.github.tvbox.osc.ui.section
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
@@ -22,6 +24,7 @@ import com.github.tvbox.osc.base.ScreenSection
 import com.github.tvbox.osc.bean.IJKCode
 import com.github.tvbox.osc.bean.SourceBean
 import com.github.tvbox.osc.event.RefreshEvent
+import com.github.tvbox.osc.ui.activity.LocalFileScreen
 import com.github.tvbox.osc.ui.activity.SettingsScreen
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter
 import com.github.tvbox.osc.ui.adapter.SelectDialogAdapter
@@ -41,6 +44,7 @@ import com.github.tvbox.osc.util.HistoryHelper
 import com.github.tvbox.osc.util.LOG
 import com.github.tvbox.osc.util.OkGoHelper
 import com.github.tvbox.osc.util.PlayerHelper
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.viewmodel.SourceViewModel
 import com.lzy.okgo.OkGo
 import com.lzy.okgo.callback.FileCallback
@@ -147,7 +151,12 @@ class SettingsSection : ScreenSection() {
         tvShowPreviewText = findViewById(R.id.showPreviewText)
         tvShowPreviewText?.text = if (Hawk.get(HawkConfig.SHOW_PREVIEW, true)) "开启" else "关闭"
         tvDebugOpen = findViewById(R.id.tvDebugOpen)
-        findViewById<View>(R.id.llDebug)?.visibility = View.VISIBLE
+        val debugRow = findViewById<View>(R.id.llDebug)
+        if (ScreenUtils.isTv(ctx) && !Hawk.get(HawkConfig.DEBUG_OPEN, false)) {
+            debugRow?.visibility = View.GONE
+        } else {
+            debugRow?.visibility = View.VISIBLE
+        }
         tvParseWebView = findViewById(R.id.tvParseWebView)
         tvMediaCodec = findViewById(R.id.tvMediaCodec)
         tvPlay = findViewById(R.id.tvPlay)
@@ -669,6 +678,9 @@ class SettingsSection : ScreenSection() {
         findViewById<View>(R.id.llClearCache)?.setOnClickListener { v -> onClickClearCache(v) }
         restoredApiDialog?.let { showApiDialog(it) }
         restoredApiDialog = null
+        if (ScreenUtils.isTv(ctx)) {
+            llApi?.post { llApi?.requestFocus() }
+        }
     }
 
     private fun showApiDialog(savedState: Bundle? = null): ApiDialog {
@@ -802,12 +814,28 @@ class SettingsSection : ScreenSection() {
 
     private fun openLocalConfig(live: Boolean) {
         selectLocalLive = live
+        val ctx = context ?: return
+        if (ScreenUtils.isTv(ctx)) {
+            launchLocalFileBrowser(ctx, live)
+            return
+        }
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             type = "*/*"
             addCategory(Intent.CATEGORY_OPENABLE)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivityForResult(intent, REQUEST_LOCAL_CONFIG)
+        try {
+            startActivityForResult(intent, REQUEST_LOCAL_CONFIG)
+        } catch (_: ActivityNotFoundException) {
+            launchLocalFileBrowser(ctx, live)
+        }
+    }
+
+    private fun launchLocalFileBrowser(ctx: Context, live: Boolean) {
+        val localIntent = Intent(ctx, LocalFileScreen::class.java).apply {
+            putExtra(LocalFileScreen.EXTRA_LIVE, live)
+        }
+        startActivityForResult(localIntent, REQUEST_LOCAL_CONFIG)
     }
 
     @Deprecated("Deprecated in Java")
@@ -826,15 +854,15 @@ class SettingsSection : ScreenSection() {
     }
 
     private fun localConfigToApi(uri: Uri): String {
-        var path = copyUriToLocalConfig(uri)
-        if (path.isEmpty()) {
-            return ""
-        }
         val storageRoot = Environment.getExternalStorageDirectory().absolutePath
-        if (path.startsWith(storageRoot)) {
-            return "clan://localhost/" + path.substring(storageRoot.length).replaceFirst("^/+".toRegex(), "")
+        val directPath = getPathFromUri(uri)
+        if (!directPath.isNullOrEmpty() && directPath.startsWith(storageRoot)) {
+            val directFile = File(directPath)
+            if (directFile.exists() && directFile.canRead()) {
+                return "clan://localhost/" + directPath.substring(storageRoot.length).replaceFirst("^/+".toRegex(), "")
+            }
         }
-        path = copyUriToLocalConfig(uri)
+        val path = copyUriToLocalConfig(uri)
         if (path.startsWith(storageRoot)) {
             return "clan://localhost/" + path.substring(storageRoot.length).replaceFirst("^/+".toRegex(), "")
         }

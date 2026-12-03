@@ -2,6 +2,7 @@ package com.github.tvbox.osc.ui.compose
 
 import com.fbox.mobile.MobileIconAction
 import com.github.tvbox.osc.R
+import com.github.tvbox.osc.util.ScreenUtils
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,13 +20,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -41,7 +46,15 @@ fun LivePasswordDialogContent(
     onSubmit: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isTv = ScreenUtils.isTv(LocalContext.current)
     var password by remember { mutableStateOf("") }
+    val fieldFocus = remember { FocusRequester() }
+
+    LaunchedEffect(isTv) {
+        if (isTv) {
+            runCatching { fieldFocus.requestFocus() }
+        }
+    }
 
     Row(
         modifier = modifier
@@ -73,17 +86,30 @@ fun LivePasswordDialogContent(
                 unfocusedTextColor = Color.White,
                 focusedContainerColor = Color(0xFF131822),
                 unfocusedContainerColor = Color(0xFF131822),
-                focusedBorderColor = Color(0xFF00C2FF),
+                focusedBorderColor = TvFocusedBorder,
                 unfocusedBorderColor = Color(0x22FFFFFF)
             ),
             modifier = Modifier
                 .weight(1f)
                 .height(56.dp)
+                .let { if (isTv) it.focusRequester(fieldFocus) else it }
         )
-        MobileIconAction(R.drawable.ic_mobile_check, "确认频道密码", {
-            val p = password.trim()
-            if (p.isNotEmpty()) onSubmit(p)
-        })
+        if (isTv) {
+            TvFocusActionButton(
+                text = "确认",
+                onClick = {
+                    val p = password.trim()
+                    if (p.isNotEmpty()) onSubmit(p)
+                },
+                accent = true,
+                contentDescription = "确认频道密码"
+            )
+        } else {
+            MobileIconAction(R.drawable.ic_mobile_check, "确认频道密码", {
+                val p = password.trim()
+                if (p.isNotEmpty()) onSubmit(p)
+            })
+        }
     }
 }
 

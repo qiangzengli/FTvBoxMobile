@@ -28,6 +28,7 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.viewpager.widget.ViewPager
 import com.fbox.mobile.MobileHomeScroll
 import com.fbox.mobile.MobileSheets
@@ -59,6 +60,7 @@ import com.github.tvbox.osc.util.FileUtils
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.LOG
 import com.github.tvbox.osc.util.MD5
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.viewmodel.SourceViewModel
 import com.orhanobut.hawk.Hawk
 import com.owen.tvrecyclerview.widget.TvRecyclerView
@@ -183,7 +185,8 @@ class HomeScreen : ScreenController() {
         }
         val adapter = SortAdapter()
         this.sortAdapter = adapter
-        mViewPager?.setSwipeEnabled(true)
+        val isTv = ScreenUtils.isTv(this)
+        mViewPager?.setSwipeEnabled(!isTv)
         mViewPager?.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
             override fun onPageSelected(position: Int) {
                 mobileScroll?.selectPage(position)
@@ -195,7 +198,9 @@ class HomeScreen : ScreenController() {
             }
         })
         mGridView?.layoutManager = V7LinearLayoutManager(this.mContext, 0, false)
-        mGridView?.setSpacingWithMargins(0, AutoSizeUtils.dp2px(this.mContext, 10.0f))
+        val tabSpacing = if (isTv) AutoSizeUtils.mm2px(this, 10.0f) else AutoSizeUtils.dp2px(this.mContext, 10.0f)
+        mGridView?.setSpacingWithMargins(0, tabSpacing)
+        (mGridView?.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         mGridView?.adapter = adapter
         adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
             override fun onChanged() {
@@ -256,7 +261,7 @@ class HomeScreen : ScreenController() {
             }
 
             override fun onItemClick(parent: TvRecyclerView, itemView: View?, position: Int) {
-                if (isPhonePortrait() && itemView != null && currentSelected != position) {
+                if (itemView != null && currentSelected != position) {
                     sortFocused = position
                     sortChange = true
                     mHandler.removeCallbacks(mDataRunnable)
@@ -298,7 +303,7 @@ class HomeScreen : ScreenController() {
         }
         tvName?.setOnClickListener { v ->
             FastClickCheckUtil.check(v)
-            if (isPhonePortrait() && dataInitOk && jarInitOk) {
+            if ((isPhonePortrait() || ScreenUtils.isTv(this)) && dataInitOk && jarInitOk) {
                 showSiteSwitch()
                 return@setOnClickListener
             }
@@ -588,6 +593,9 @@ class HomeScreen : ScreenController() {
             oldSortData.addAll(newData.subList(1, newData.size))
             sortAdapter?.notifyItemRangeInserted(1, newData.size - 1)
         }
+        if (ScreenUtils.isTv(this)) {
+            mGridView?.post { focusCurrentSortTab() }
+        }
     }
 
     @SuppressLint("NotifyDataSetChanged", "MissingSuperCall")
@@ -628,9 +636,20 @@ class HomeScreen : ScreenController() {
             HomeSection.tvHotList?.scrollToPosition(0)
             mobileScroll?.expand()
             this.mGridView?.setSelection(0)
+            if (ScreenUtils.isTv(this)) focusCurrentSortTab()
         } else {
             doExit()
         }
+    }
+
+    fun focusCurrentSortTab(): Boolean {
+        val grid = mGridView ?: return false
+        val target = grid.layoutManager?.findViewByPosition(currentSelected) ?: sortFocusView
+        if (target != null && target.isAttachedToWindow) {
+            grid.setSelection(currentSelected)
+            return target.requestFocus()
+        }
+        return grid.requestFocus()
     }
 
     private fun doExit() {
@@ -672,6 +691,7 @@ class HomeScreen : ScreenController() {
             tvDate?.visibility = View.GONE
             return
         }
+        tvDate?.visibility = View.VISIBLE
         tvName?.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.ts_30))
         tvDate?.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.ts_26))
     }
@@ -737,14 +757,18 @@ class HomeScreen : ScreenController() {
         val keyCode = event.keyCode
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             if (event.action == KeyEvent.ACTION_DOWN) {
-                menuKeyDownTime = System.currentTimeMillis()
-            } else if (event.action == KeyEvent.ACTION_UP) {
+                if (event.repeatCount == 0) {
+                    menuKeyDownTime = System.currentTimeMillis()
+                }
+                return true
+            } else if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
                 val pressDuration = System.currentTimeMillis() - menuKeyDownTime
                 if (pressDuration >= LONG_PRESS_THRESHOLD) {
                     jumpActivity(SettingsScreen::class.java)
                 } else {
                     showSiteSwitch()
                 }
+                return true
             }
         }
         return super.dispatchKeyEvent(event)
@@ -830,23 +854,35 @@ class HomeScreen : ScreenController() {
         if (sites.isEmpty()) return
         var select = sites.indexOf(ApiConfig.get().getHomeSourceBean())
         if (select < 0 || select >= sites.size) select = 0
+        val isTv = ScreenUtils.isTv(this)
         if (mSiteSwitchDialog == null) {
             mSiteSwitchDialog = SelectDialog<SourceBean>(this@HomeScreen)
-            val tvRecyclerView: TvRecyclerView? = mSiteSwitchDialog?.findViewById(R.id.list)
-            var spanCount = Math.floor(sites.size / 20.0).toInt()
-            spanCount = Math.min(spanCount, 2)
-            if (isPhonePortrait()) spanCount = Math.min(spanCount, 1)
-            tvRecyclerView?.layoutManager = V7GridLayoutManager(mSiteSwitchDialog?.context ?: this, spanCount + 1)
-            val clRoot: ConstraintLayout? = mSiteSwitchDialog?.findViewById(R.id.cl_root)
-            val clp = clRoot?.layoutParams
-            if (clp != null) {
-                clp.width = AutoSizeUtils.mm2px(mSiteSwitchDialog?.context ?: this, 380f + 200f * spanCount)
-                if (isPhonePortrait()) clp.width = ViewGroup.LayoutParams.MATCH_PARENT
-                clRoot.layoutParams = clp
-            }
-            mSiteSwitchDialog?.setTip("请选择首页数据源")
         }
-        mSiteSwitchDialog?.setAdapter(object : SelectDialogAdapter.SelectDialogInterface<SourceBean> {
+        val dialog = mSiteSwitchDialog ?: return
+        val dialogCtx = dialog.context
+        val tvRecyclerView: TvRecyclerView? = dialog.findViewById(R.id.list)
+        val extraCols = when {
+            isPhonePortrait() -> Math.min(1, sites.size / 20)
+            isTv -> Math.min(2, sites.size / 12)
+            else -> Math.min(2, sites.size / 20)
+        }
+        tvRecyclerView?.layoutManager = V7GridLayoutManager(dialogCtx, extraCols + 1)
+        if (isTv) {
+            val spacing = AutoSizeUtils.mm2px(dialogCtx, 8f)
+            tvRecyclerView?.setSpacingWithMargins(spacing, spacing)
+        }
+        val clRoot: ConstraintLayout? = dialog.findViewById(R.id.cl_root)
+        val clp = clRoot?.layoutParams
+        if (clp != null) {
+            clp.width = if (isTv) {
+                AutoSizeUtils.mm2px(dialogCtx, 420f + 220f * extraCols)
+            } else {
+                ViewGroup.LayoutParams.MATCH_PARENT
+            }
+            clRoot.layoutParams = clp
+        }
+        dialog.setTip("请选择首页数据源")
+        dialog.setAdapter(object : SelectDialogAdapter.SelectDialogInterface<SourceBean> {
             override fun click(value: SourceBean, pos: Int) {
                 dismissSiteSwitchDialog()
                 previousHomeSource = ApiConfig.get().getHomeSourceBean()
@@ -866,8 +902,8 @@ class HomeScreen : ScreenController() {
                 return oldItem.key == newItem.key
             }
         }, sites, select)
-        if (mSiteSwitchDialog?.isShowing == false) {
-            mSiteSwitchDialog?.show()
+        if (!dialog.isShowing) {
+            dialog.show()
         }
     }
 

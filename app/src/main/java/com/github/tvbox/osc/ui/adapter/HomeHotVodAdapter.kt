@@ -2,6 +2,7 @@ package com.github.tvbox.osc.ui.adapter
 
 import android.content.res.Configuration
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +18,7 @@ import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.bean.Movie
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.ImgUtil
+import com.github.tvbox.osc.util.ScreenUtils
 import com.orhanobut.hawk.Hawk
 import me.jessyan.autosize.utils.AutoSizeUtils
 import java.util.ArrayList
@@ -41,8 +43,8 @@ class HomeHotVodAdapter(private val style: ImgUtil.Style?, private var tvRateVal
 
     override fun convert(helper: BaseViewHolder, item: Movie.Video?) {
         if (item == null) return
-        val displayName = com.fbox.mobile.auth.MobileConfigAuth.title(item)
-        val displayNote = com.fbox.mobile.auth.MobileConfigAuth.note(item)
+        val displayName = com.fbox.mobile.auth.MobileConfigAuth.title(mContext, item)
+        val displayNote = com.fbox.mobile.auth.MobileConfigAuth.note(mContext, item)
         val tvDel = helper.getView<FrameLayout>(R.id.delFrameLayout)
         tvDel.visibility = if (HawkConfig.hotVodDelete) View.VISIBLE else View.GONE
 
@@ -51,7 +53,12 @@ class HomeHotVodAdapter(private val style: ImgUtil.Style?, private var tvRateVal
             val bean = ApiConfig.get().getSource(item.sourceKey)
             tvRateValue = bean?.name ?: ""
         }
-        tvRate.text = tvRateValue ?: ""
+        if (tvRateValue.isNullOrEmpty()) {
+            tvRate.visibility = View.GONE
+        } else {
+            tvRate.text = tvRateValue
+            tvRate.visibility = View.VISIBLE
+        }
 
         val tvNote = helper.getView<TextView>(R.id.tvNote)
         if (displayNote.isNullOrEmpty()) {
@@ -86,47 +93,69 @@ class HomeHotVodAdapter(private val style: ImgUtil.Style?, private var tvRateVal
         val imageParams = container.layoutParams as LinearLayout.LayoutParams
         val title = helper.getView<TextView>(R.id.tvName)
         val titleParams = title.layoutParams as LinearLayout.LayoutParams
-        root.orientation = if (phoneListMode) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val isTv = ScreenUtils.isTv(mContext)
+        val listMode = !isTv && phoneListMode
+
+        root.orientation = if (listMode) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         root.gravity = Gravity.CENTER_VERTICAL
-        val padding = if (phoneListMode) MobileSheets.dp(mContext, 10f) else 0
+        val padding = if (listMode) MobileSheets.dp(mContext, 10f) else 0
         root.setPadding(padding, padding, padding, padding)
-        imageParams.width = if (phoneListMode) MobileSheets.dp(mContext, 80f) else ViewGroup.LayoutParams.MATCH_PARENT
-        imageParams.height = MobileSheets.dp(mContext, if (phoneListMode) 112f else 148f)
+        imageParams.width = if (listMode) MobileSheets.dp(mContext, 80f) else ViewGroup.LayoutParams.MATCH_PARENT
+        imageParams.height = when {
+            listMode -> MobileSheets.dp(mContext, 112f)
+            isTv -> AutoSizeUtils.mm2px(mContext, 280f)
+            else -> MobileSheets.dp(mContext, 148f)
+        }
         container.layoutParams = imageParams
-        titleParams.width = if (phoneListMode) 0 else ViewGroup.LayoutParams.MATCH_PARENT
-        titleParams.height = if (phoneListMode) ViewGroup.LayoutParams.WRAP_CONTENT else MobileSheets.dp(mContext, 48f)
-        titleParams.weight = if (phoneListMode) 1f else 0f
-        titleParams.leftMargin = if (phoneListMode) MobileSheets.dp(mContext, 12f) else 0
+        titleParams.width = if (listMode) 0 else ViewGroup.LayoutParams.MATCH_PARENT
+        titleParams.height = when {
+            listMode || isTv -> ViewGroup.LayoutParams.WRAP_CONTENT
+            else -> MobileSheets.dp(mContext, 48f)
+        }
+        titleParams.weight = if (listMode) 1f else 0f
+        titleParams.leftMargin = if (listMode) MobileSheets.dp(mContext, 12f) else 0
         title.layoutParams = titleParams
-        title.textSize = if (phoneListMode) 16f else 14f
-        if (!phoneListMode) applyStyleToImage(ivThumb)
+        if (isTv) {
+            title.setTextSize(TypedValue.COMPLEX_UNIT_PX, mContext.resources.getDimension(R.dimen.ts_22))
+        } else {
+            title.textSize = if (listMode) 16f else 14f
+        }
+        if (!listMode) applyStyleToImage(ivThumb, isTv)
     }
 
-    private fun applyStyleToImage(ivThumb: ImageView) {
-        if (mContext.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-            val container = ivThumb.parent as ViewGroup
-            val params = container.layoutParams
-            params.width = ViewGroup.LayoutParams.MATCH_PARENT
+    private fun applyStyleToImage(ivThumb: ImageView, isTv: Boolean) {
+        val curStyle = style ?: return
+        val container = ivThumb.parent as ViewGroup
+        val params = container.layoutParams
+        params.width = ViewGroup.LayoutParams.MATCH_PARENT
+        val ratio = Math.max(0.2f, curStyle.ratio)
+        if (!isTv && mContext.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
             container.layoutParams = params
-            if (style != null) {
-                container.post {
-                    if (!phoneListMode && container.width > 0) {
-                        val measured = container.layoutParams
-                        measured.height = (container.width / Math.max(0.2f, style.ratio)).toInt()
+            container.post {
+                if (!phoneListMode && container.width > 0) {
+                    val measured = container.layoutParams
+                    val targetHeight = (container.width / ratio).toInt()
+                    if (measured.height != targetHeight) {
+                        measured.height = targetHeight
                         container.layoutParams = measured
                     }
                 }
             }
             return
         }
-        if (style != null) {
-            val container = ivThumb.parent as ViewGroup
-            val width = defaultWidth
-            val height = (width / style.ratio).toInt()
-            val containerParams = container.layoutParams
-            containerParams.height = AutoSizeUtils.mm2px(mContext, height.toFloat())
-            containerParams.width = AutoSizeUtils.mm2px(mContext, width.toFloat())
-            container.layoutParams = containerParams
+        val spanCount = Math.max(1, ImgUtil.spanCountByStyle(curStyle, 5))
+        val estimatedColMm = 1140f / spanCount
+        params.height = AutoSizeUtils.mm2px(mContext, estimatedColMm / ratio)
+        container.layoutParams = params
+        container.post {
+            if (container.width > 0) {
+                val measured = container.layoutParams
+                val targetHeight = (container.width / ratio).toInt()
+                if (measured.height != targetHeight) {
+                    measured.height = targetHeight
+                    container.layoutParams = measured
+                }
+            }
         }
     }
 }

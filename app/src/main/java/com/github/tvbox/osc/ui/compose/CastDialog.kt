@@ -2,6 +2,7 @@ package com.github.tvbox.osc.ui.compose
 
 import com.fbox.mobile.MobileIconAction
 import com.github.tvbox.osc.R
+import com.github.tvbox.osc.util.ScreenUtils
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,10 +23,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -44,6 +53,15 @@ fun CastDialogContent(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isTv = ScreenUtils.isTv(LocalContext.current)
+    val refreshFocus = remember { FocusRequester() }
+
+    LaunchedEffect(isTv) {
+        if (isTv) {
+            runCatching { refreshFocus.requestFocus() }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -51,25 +69,27 @@ fun CastDialogContent(
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (!isTv) {
+            Text(
+                text = "投屏到设备",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
         Text(
-            text = "投屏到设备",
-            color = Color.White,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "确认电视/盒子已安装TVBox或已打开DLNA投屏\n电视/盒子与手机连接在同一Wi-Fi下",
+            text = "确认电视/盒子已安装TVBox或已打开DLNA投屏\n设备连接在同一Wi-Fi下",
             color = Color(0x80FFFFFF),
-            fontSize = 13.sp,
+            fontSize = if (isTv) 14.sp else 13.sp,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp)
+            modifier = Modifier.padding(top = if (isTv) 0.dp else 8.dp)
         )
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 12.dp)
-                .heightIn(min = 110.dp, max = 220.dp),
+                .heightIn(min = 120.dp, max = if (isTv) 280.dp else 220.dp),
             contentAlignment = Alignment.Center
         ) {
             if (devices.isNotEmpty()) {
@@ -78,25 +98,31 @@ fun CastDialogContent(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(devices) { device ->
+                        var focused by remember { mutableStateOf(false) }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(ShapeRadius)
-                                .background(Color(0xFF1A2232), ShapeRadius)
-                                .border(1.dp, Color(0x22FFFFFF), ShapeRadius)
+                                .background(if (focused) TvSurfaceFocusedBg else TvSurfaceBg, ShapeRadius)
+                                .border(
+                                    width = if (focused) 2.dp else 1.dp,
+                                    color = if (focused) TvFocusedBorder else TvNormalBorder,
+                                    shape = ShapeRadius
+                                )
+                                .onFocusChanged { focused = it.isFocused }
                                 .clickable { onDeviceClick(device) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = device.name ?: "",
                                 color = Color.White,
-                                fontSize = 14.sp,
+                                fontSize = if (isTv) 15.sp else 14.sp,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = (if (device.type == CastDevice.TYPE_DLNA) "DLNA " else "TVBox ") + device.id,
-                                color = Color(0x80FFFFFF),
+                                color = Color(0x99FFFFFF),
                                 fontSize = 12.sp
                             )
                         }
@@ -129,8 +155,23 @@ fun CastDialogContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
         ) {
-            MobileIconAction(R.drawable.ic_action_refresh, "刷新投屏设备", onRefresh)
-            MobileIconAction(R.drawable.ic_sheet_close, "取消投屏", onCancel)
+            if (isTv) {
+                TvFocusActionButton(
+                    text = "刷新设备",
+                    onClick = onRefresh,
+                    accent = true,
+                    focusRequester = refreshFocus,
+                    contentDescription = "刷新投屏设备"
+                )
+                TvFocusActionButton(
+                    text = "取消",
+                    onClick = onCancel,
+                    contentDescription = "取消投屏"
+                )
+            } else {
+                MobileIconAction(R.drawable.ic_action_refresh, "刷新投屏设备", onRefresh)
+                MobileIconAction(R.drawable.ic_sheet_close, "取消投屏", onCancel)
+            }
         }
     }
 }
