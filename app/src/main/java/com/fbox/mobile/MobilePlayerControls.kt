@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.ui.dialog.BaseDialog
+import com.github.tvbox.osc.util.ScreenUtils
 
 object MobilePlayerControls {
     private val primary = linkedMapOf(
@@ -40,6 +41,7 @@ object MobilePlayerControls {
 
     @JvmStatic
     fun install(root: View) {
+        if (ScreenUtils.isTv(root.context)) return
         val group = root.findViewById<LinearLayout>(R.id.play_btn_group) ?: return
         if (root.findViewById<View>(R.id.play_more) != null) return
         val hidden = LinearLayout(root.context).apply { visibility = View.GONE }

@@ -39,7 +39,11 @@ class LiveChannelGroupAdapter : BaseQuickAdapter<LiveChannelGroup, BaseViewHolde
     }
 
     fun setFocusedGroupIndex(focusedGroupIndex: Int) {
+        val preFocusedGroupIndex = this.focusedGroupIndex
         this.focusedGroupIndex = focusedGroupIndex
+        if (preFocusedGroupIndex != -1 && preFocusedGroupIndex != this.focusedGroupIndex) {
+            notifyGroupChanged(preFocusedGroupIndex)
+        }
         if (this.focusedGroupIndex != -1) {
             notifyGroupChanged(this.focusedGroupIndex)
         } else if (this.selectedGroupIndex != -1) {

@@ -53,6 +53,7 @@ import com.github.tvbox.osc.util.EpisodeOrder
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.ImgUtil
 import com.github.tvbox.osc.util.LOG
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.util.SearchHelper
 import com.github.tvbox.osc.util.SubtitleHelper
 import com.github.tvbox.osc.viewmodel.SourceViewModel
@@ -224,8 +225,13 @@ class DetailScreen : ScreenController() {
         mGridViewQuality?.layoutManager = V7LinearLayoutManager(this.mContext, 0, false)
         val qAdapter = object : BaseQuickAdapter<String, BaseViewHolder>(R.layout.item_series_flag, qualityOptions) {
             override fun convert(helper: BaseViewHolder, item: String) {
+                val selected = helper.layoutPosition == qualityPosition
+                helper.itemView.isSelected = selected
                 helper.setText(R.id.tvSeriesFlag, item)
-                helper.getView<View>(R.id.tvSeriesFlagSelect).visibility = if (helper.layoutPosition == qualityPosition) View.VISIBLE else View.GONE
+                helper.getView<TextView>(R.id.tvSeriesFlag).setTextColor(
+                    if (selected) resources.getColor(R.color.color_02F8E1) else Color.WHITE
+                )
+                helper.getView<View>(R.id.tvSeriesFlagSelect).visibility = if (selected) View.VISIBLE else View.GONE
                 helper.itemView.nextFocusUpId = if (tvSeriesGroup?.visibility == View.VISIBLE) R.id.mSeriesSortTv else R.id.mGridViewFlag
                 helper.itemView.nextFocusDownId = R.id.mGridView
             }
@@ -263,10 +269,14 @@ class DetailScreen : ScreenController() {
         mSeriesGroupView?.layoutManager = V7LinearLayoutManager(this.mContext, 0, false)
         val sgAdapter = object : BaseQuickAdapter<String, BaseViewHolder>(R.layout.item_series_flag, seriesGroupOptions) {
             override fun convert(helper: BaseViewHolder, item: String) {
+                val selected = helper.layoutPosition == selectedSeriesGroupPosition
+                helper.itemView.isSelected = selected
                 val tvSeries = helper.getView<TextView>(R.id.tvSeriesFlag)
                 tvSeries.text = item
-                helper.getView<View>(R.id.tvSeriesFlagSelect).visibility = if (helper.layoutPosition == selectedSeriesGroupPosition) View.VISIBLE else View.GONE
+                tvSeries.setTextColor(if (selected) resources.getColor(R.color.color_02F8E1) else Color.WHITE)
+                helper.getView<View>(R.id.tvSeriesFlagSelect).visibility = if (selected) View.VISIBLE else View.GONE
                 helper.itemView.nextFocusUpId = R.id.mGridViewFlag
+                helper.itemView.nextFocusDownId = if (mGridViewQuality?.visibility == View.VISIBLE) R.id.mGridViewQuality else R.id.mGridView
                 if (helper.layoutPosition == data.size - 1) {
                     helper.itemView.id = View.generateViewId()
                     helper.itemView.nextFocusRightId = helper.itemView.id
@@ -441,14 +451,18 @@ class DetailScreen : ScreenController() {
                             if (flag.name == oldFlag) {
                                 flag.selected = false
                                 val oldItemView = mGridViewFlag?.layoutManager?.findViewByPosition(i)
+                                oldItemView?.isSelected = false
                                 oldItemView?.findViewById<View>(R.id.tvSeriesFlagSelect)?.visibility = View.GONE
+                                oldItemView?.findViewById<TextView>(R.id.tvSeriesFlag)?.setTextColor(Color.WHITE)
                                 break
                             }
                         }
                         val flag = sFlags.getOrNull(position)
                         if (flag != null) {
                             flag.selected = true
+                            itemView.isSelected = true
                             itemView.findViewById<View>(R.id.tvSeriesFlagSelect)?.visibility = View.VISIBLE
+                            itemView.findViewById<TextView>(R.id.tvSeriesFlag)?.setTextColor(resources.getColor(R.color.color_02F8E1))
                         }
                     }
                     if (oldSeriesList != null && oldIndex >= 0 && oldSeriesList.size > oldIndex) {
@@ -597,9 +611,13 @@ class DetailScreen : ScreenController() {
     private fun selectSeriesGroup(selectedView: View, position: Int) {
         if (selectedSeriesGroupPosition == position) return
         val previousView = mSeriesGroupView?.layoutManager?.findViewByPosition(selectedSeriesGroupPosition)
+        previousView?.isSelected = false
         previousView?.findViewById<View>(R.id.tvSeriesFlagSelect)?.visibility = View.GONE
+        previousView?.findViewById<TextView>(R.id.tvSeriesFlag)?.setTextColor(Color.WHITE)
         selectedSeriesGroupPosition = position
+        selectedView.isSelected = true
         selectedView.findViewById<View>(R.id.tvSeriesFlagSelect)?.visibility = View.VISIBLE
+        selectedView.findViewById<TextView>(R.id.tvSeriesFlag)?.setTextColor(resources.getColor(R.color.color_02F8E1))
     }
 
     fun customSeriesScrollPos(targetPos: Int) {
@@ -776,6 +794,7 @@ class DetailScreen : ScreenController() {
         val visible = showPreview && options.size > 1
         mGridViewQuality?.visibility = if (visible) View.VISIBLE else View.GONE
         seriesFlagAdapter?.notifyDataSetChanged()
+        seriesGroupAdapter?.notifyDataSetChanged()
         seriesAdapter?.notifyDataSetChanged()
         qualityAdapter?.setNewData(ArrayList(qualityOptions))
         val up = if (tvSeriesGroup?.visibility == View.VISIBLE) R.id.mSeriesSortTv else R.id.mGridViewFlag
@@ -958,12 +977,18 @@ class DetailScreen : ScreenController() {
                         llPlayerFragmentContainerBlock?.visibility = View.VISIBLE
                         toggleSubtitleTextSize()
                     }
+                    if (ScreenUtils.isTv(this) && !fullWindows) {
+                        requestInitialTvFocus()
+                    }
                 } else {
                     mGridViewFlag?.visibility = View.GONE
                     mGridView?.visibility = View.GONE
                     tvSeriesGroup?.visibility = View.GONE
                     tvPlay?.visibility = View.GONE
                     mEmptyPlayList?.visibility = View.VISIBLE
+                    if (ScreenUtils.isTv(this) && !fullWindows) {
+                        requestInitialTvFocus()
+                    }
                     handleNoPlayableDetail()
                 }
             } else {
@@ -2012,7 +2037,15 @@ class DetailScreen : ScreenController() {
         }
         fullWindows = full
         setPhoneFullscreen(full)
-        requestedOrientation = if (full) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (ScreenUtils.isTv(this)) {
+            if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE &&
+                requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            ) {
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
+        } else {
+            requestedOrientation = if (full) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         val pf = playback
         if (pf != null) {
             pf.setAutoSwitchLineEnabled(!fullWindows)
@@ -2030,14 +2063,44 @@ class DetailScreen : ScreenController() {
             val list = vodInfo?.seriesMap?.get(vodInfo?.playFlag)
             tvSeriesGroup?.visibility = if (list != null && list.size > 1) View.VISIBLE else View.GONE
             seriesFlagAdapter?.notifyDataSetChanged()
-            if (showPreview) {
-                mGridView?.requestFocus()
-            } else {
+            if (!showPreview) {
                 playback?.pauseForHidden()
-                mGridView?.requestFocus()
             }
+            restoreSeriesFocusAfterFullPreview()
         }
         toggleSubtitleTextSize()
+    }
+
+    private fun requestInitialTvFocus() {
+        llLayout?.post {
+            if (fullWindows || isFinishing || isDestroyed) return@post
+            if (currentFocus != null) return@post
+            when {
+                showPreview && llPlayerFragmentContainerBlock?.visibility == View.VISIBLE ->
+                    llPlayerFragmentContainerBlock?.requestFocus()
+                tvPlay?.visibility == View.VISIBLE -> tvPlay?.requestFocus()
+                else -> tvQuickSearch?.requestFocus()
+            }
+        }
+    }
+
+    private fun restoreSeriesFocusAfterFullPreview() {
+        val grid = mGridView
+        if (grid != null && grid.visibility == View.VISIBLE) {
+            grid.post {
+                if (fullWindows || isFinishing || isDestroyed) return@post
+                val targetPos = (vodInfo?.playIndex ?: 0).coerceAtLeast(0)
+                val holder = grid.findViewHolderForAdapterPosition(targetPos)
+                if (holder != null && holder.itemView.requestFocus()) {
+                    return@post
+                }
+                if (!grid.requestFocus() && ScreenUtils.isTv(this)) {
+                    requestInitialTvFocus()
+                }
+            }
+        } else if (ScreenUtils.isTv(this)) {
+            requestInitialTvFocus()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

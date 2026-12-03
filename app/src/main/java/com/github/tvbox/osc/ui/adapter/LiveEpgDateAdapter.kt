@@ -43,9 +43,13 @@ class LiveEpgDateAdapter : BaseQuickAdapter<LiveEpgDate, BaseViewHolder>(R.layou
     }
 
     fun setFocusedIndex(focusedIndex: Int) {
+        val preFocusedIndex = this.focusedIndex
         val preSelectedIndex = this.selectedIndex
         this.focusedIndex = focusedIndex
-        if (preSelectedIndex != -1) {
+        if (preFocusedIndex != -1 && preFocusedIndex != this.focusedIndex) {
+            notifyItemChanged(preFocusedIndex)
+        }
+        if (preSelectedIndex != -1 && preSelectedIndex != preFocusedIndex && preSelectedIndex != this.focusedIndex) {
             notifyItemChanged(preSelectedIndex)
         }
         if (this.focusedIndex != -1) {

@@ -38,7 +38,7 @@ class LiveEpgAdapter : BaseQuickAdapter<Epginfo, BaseViewHolder>(R.layout.epglis
         val timeview = holder.getView<TextView>(R.id.tv_epg_time)
         val shiyi = holder.getView<TextView>(R.id.shiyi)
         val wqddgAudioWaveView = holder.getView<AudioWaveView>(R.id.wqddg_AudioWaveView)
-        holder.itemView.isSelected = value.index == selectedEpgIndex || value.index == focusedEpgIndex
+        holder.itemView.isSelected = value.index == selectedEpgIndex
         textview.isSelected = true
         timeview.isSelected = true
         wqddgAudioWaveView.visibility = View.GONE
@@ -131,6 +131,15 @@ class LiveEpgAdapter : BaseQuickAdapter<Epginfo, BaseViewHolder>(R.layout.epglis
     }
 
     fun setFocusedEpgIndex(focusedEpgIndex: Int) {
+        val preFocusedEpgIndex = this.focusedEpgIndex
         this.focusedEpgIndex = focusedEpgIndex
+        if (preFocusedEpgIndex != -1 && preFocusedEpgIndex != this.focusedEpgIndex) {
+            notifyItemChanged(preFocusedEpgIndex)
+        }
+        if (this.focusedEpgIndex != -1) {
+            notifyItemChanged(this.focusedEpgIndex)
+        } else if (this.selectedEpgIndex != -1) {
+            notifyItemChanged(this.selectedEpgIndex)
+        }
     }
 }

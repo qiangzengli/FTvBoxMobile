@@ -1,0 +1,39 @@
+<?xml version='1.0' encoding='utf-8'?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/mobile_choice"
+    android:focusable="true"
+    android:focusableInTouchMode="false"
+    android:minHeight="44dp">
+
+    <TextView
+        android:id="@+id/tvLiveAdd"
+        android:layout_width="136dp"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:focusable="false"
+        android:gravity="center"
+        android:minHeight="44dp"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:singleLine="true"
+        android:text="+新增直播"
+        android:textColor="@color/color_CBF46A"
+        android:textSize="16sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tvLive"
+        android:layout_width="136dp"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:focusable="false"
+        android:gravity="center"
+        android:minHeight="44dp"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:singleLine="true"
+        android:textColor="@android:color/white"
+        android:textSize="16sp" />
+</FrameLayout>
