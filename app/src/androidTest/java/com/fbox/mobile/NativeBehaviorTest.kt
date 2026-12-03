@@ -22,10 +22,12 @@ import androidx.core.content.FileProvider
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.Observer
+import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.fbox.mobile.ScreenScenario
+import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.base.DefaultFailureHandler
@@ -74,6 +76,7 @@ import com.github.tvbox.osc.ui.activity.HomeScreen
 import com.github.tvbox.osc.ui.activity.HistoryScreen
 import com.github.tvbox.osc.ui.activity.LiveScreen
 import com.github.tvbox.osc.ui.activity.LocalFileScreen
+import com.github.tvbox.osc.ui.activity.MainActivity
 import com.github.tvbox.osc.ui.activity.PushScreen
 import com.github.tvbox.osc.ui.activity.SearchScreen
 import com.github.tvbox.osc.ui.activity.SettingsScreen
@@ -1166,6 +1169,49 @@ class NativeBehaviorTest {
         }
     }
 
+    @Test
+    fun liveStartupReturnsToPortraitHomeLayout() {
+        Hawk.put(HawkConfig.DEFAULT_LOAD_LIVE, true)
+        val homeResponse = CountDownLatch(1)
+        server!!.homeResponse = homeResponse
+        val intent = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            try {
+                await(BooleanSupplier {
+                    var landscapeLive = false
+                    scenario.onActivity { host ->
+                        landscapeLive = host.currentScreen is LiveScreen &&
+                            host.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                    }
+                    landscapeLive
+                })
+                homeResponse.countDown()
+                await(BooleanSupplier {
+                    var recommendationsLoaded = false
+                    scenario.onActivity { host ->
+                        val home = host.findScreen(HomeScreen::class.java)!!
+                        recommendationsLoaded = ViewModelProvider(home)[SourceViewModel::class.java]
+                            .sortResult.value?.videoList?.isNotEmpty() == true
+                    }
+                    recommendationsLoaded
+                })
+                Espresso.pressBack()
+                await(BooleanSupplier {
+                    var homeVisible = false
+                    scenario.onActivity { host ->
+                        val home = host.currentScreen as? HomeScreen
+                        homeVisible = host.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
+                            home?.findViewById<RecyclerView>(R.id.tvHotList)?.childCount?.let { it > 0 } == true
+                    }
+                    homeVisible
+                })
+                onView(withId(R.id.mobileHomeActionsClip)).check(matches(isDisplayed()))
+            } finally {
+                homeResponse.countDown()
+            }
+        }
+    }
+
     private fun homeShows(home: ScreenScenario<HomeScreen>, source: String, title: String): Boolean {
         val matches = booleanArrayOf(false)
         home.onActivity { activity ->
@@ -1666,6 +1712,9 @@ class NativeBehaviorTest {
         var categoryCount: Int = 1
 
         @Volatile
+        var homeResponse: CountDownLatch? = null
+
+        @Volatile
         var episodeNames: List<String>? = null
 
         private fun episodes(url: String): String {
@@ -1723,6 +1772,7 @@ class NativeBehaviorTest {
                     response
                 }
                 else -> {
+                    if (session.uri == "/api") homeResponse?.await(10, TimeUnit.SECONDS)
                     val categories = (1..categoryCount).joinToString(",") { id ->
                         val name = if (id == 1) "电影" else "分类$id"
                         """{"type_id":"$id","type_name":"$name"}"""
