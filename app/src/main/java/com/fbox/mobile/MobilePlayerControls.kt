@@ -106,9 +106,10 @@ object MobilePlayerControls {
                     source.performLongClick()
                 }
                 val index = grid.childCount
+                val cardHeightDp = if (ScreenUtils.isTv(root.context)) 96f else 88f
                 grid.addView(action, GridLayout.LayoutParams().apply {
                     width = MobileSheets.dp(root.context, cellWidth)
-                    height = MobileSheets.dp(root.context, 88f)
+                    height = MobileSheets.dp(root.context, cardHeightDp)
                     if (index % columns < columns - 1) marginEnd = MobileSheets.dp(root.context, 8f)
                     bottomMargin = MobileSheets.dp(root.context, 8f)
                 })
@@ -175,8 +176,9 @@ object MobilePlayerControls {
             else -> "更多"
         }
         MobileActions.bind(button, icon, label, caption)
+        val sizeDp = if (ScreenUtils.isTv(group.context)) 56f else 48f
         group.addView(button, LinearLayout.LayoutParams(
-            MobileSheets.dp(group.context, 48f), MobileSheets.dp(group.context, 48f)
+            MobileSheets.dp(group.context, sizeDp), MobileSheets.dp(group.context, sizeDp)
         ).apply {
             marginEnd = MobileSheets.dp(group.context, 8f)
         })

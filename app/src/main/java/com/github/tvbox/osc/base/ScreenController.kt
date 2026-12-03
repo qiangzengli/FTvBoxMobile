@@ -320,6 +320,11 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
             convertingResources = true
             try {
                 AutoSizeCompat.autoConvertDensityOfCustomAdapt(resources, this)
+                if (isTvMode()) {
+                    val tvFontScale = maxOf(resources.configuration.fontScale, ScreenUtils.TV_FONT_SCALE)
+                    @Suppress("DEPRECATION")
+                    resources.displayMetrics.scaledDensity = resources.displayMetrics.density * tvFontScale
+                }
             } finally {
                 convertingResources = false
             }

@@ -55,12 +55,13 @@ object MobileActions {
     fun bind(button: TextView, icon: Int, label: String, caption: String? = null) {
         if (button.getTag(R.id.mobile_action_icon_bound) != null) return
         button.setTag(R.id.mobile_action_icon_bound, icon)
-        val size = MobileSheets.dp(button.context, 48f)
+        val isTv = ScreenUtils.isTv(button.context)
+        val size = MobileSheets.dp(button.context, if (isTv) 56f else 48f)
         button.minWidth = size
         button.minimumWidth = size
         button.minHeight = size
         button.minimumHeight = size
-        val iconSize = MobileSheets.dp(button.context, if (caption == null) 24f else 22f)
+        val iconSize = MobileSheets.dp(button.context, if (caption == null) 24f else if (isTv) 24f else 22f)
         val iconPadding = if (caption == null) (size - iconSize) / 2 else 0
         button.setPaddingRelative(iconPadding, 0, iconPadding, 0)
         button.gravity = Gravity.CENTER
@@ -98,7 +99,8 @@ object MobileActions {
         val icon = button.compoundDrawablesRelative[1] ?: return
         val metrics = button.paint.fontMetricsInt
         val textHeight = button.layout?.height ?: (metrics.descent - metrics.ascent)
-        val height = button.height.takeIf { it > 0 } ?: MobileSheets.dp(button.context, 48f)
+        val defaultHeight = MobileSheets.dp(button.context, if (ScreenUtils.isTv(button.context)) 56f else 48f)
+        val height = button.height.takeIf { it > 0 } ?: defaultHeight
         // TextView pins its top drawable to paddingTop, independently of text gravity.
         val inset = maxOf(0, (height - icon.bounds.height() - button.compoundDrawablePadding - textHeight) / 2)
         if (button.paddingTop != inset || button.paddingBottom != inset) {

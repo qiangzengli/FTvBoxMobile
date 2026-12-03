@@ -67,9 +67,11 @@ object ScreenUtils {
         )
     }
 
+    internal const val TV_FONT_SCALE = 1.28f
+
     internal fun createTvOverrideConfiguration(source: Configuration): Configuration =
         Configuration().apply {
-            fontScale = 0f
+            fontScale = maxOf(source.fontScale, TV_FONT_SCALE)
             uiMode = (source.uiMode and Configuration.UI_MODE_NIGHT_MASK) or
                 Configuration.UI_MODE_TYPE_TELEVISION
             orientation = Configuration.ORIENTATION_LANDSCAPE
@@ -79,7 +81,8 @@ object ScreenUtils {
         if (!isTv) return null
         val source = context.resources.configuration
         if ((source.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION &&
-            source.orientation == Configuration.ORIENTATION_LANDSCAPE
+            source.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+            source.fontScale >= TV_FONT_SCALE
         ) {
             return null
         }
