@@ -172,9 +172,11 @@ class ScreenUtilsTest {
         val nightSource = Configuration().apply {
             fontScale = 1.25f
             uiMode = Configuration.UI_MODE_TYPE_NORMAL or Configuration.UI_MODE_NIGHT_YES
+            orientation = Configuration.ORIENTATION_PORTRAIT
         }
         val nightOverride = ScreenUtils.createTvOverrideConfiguration(nightSource)
         assertEquals(0f, nightOverride.fontScale)
+        assertEquals(Configuration.ORIENTATION_LANDSCAPE, nightOverride.orientation)
         assertEquals(
             Configuration.UI_MODE_TYPE_TELEVISION or Configuration.UI_MODE_NIGHT_YES,
             nightOverride.uiMode

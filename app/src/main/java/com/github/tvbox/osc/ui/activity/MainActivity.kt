@@ -196,9 +196,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
     fun deliverScreenResult(screen: ScreenController, resultCode: Int, data: Intent?) {
-        // Internal screen results use the previous navigation entry, not Activity results.
-        navigation?.previousBackStackEntry?.savedStateHandle?.set("screen_result", Bundle().apply {
-            putInt("code", resultCode); putParcelable("data", data)
+        val nav = navigation ?: return
+        if (nav.currentBackStackEntry?.id != screen.entryId) return
+        nav.previousBackStackEntry?.savedStateHandle?.set("screen_result", Bundle().apply {
+            putInt("code", resultCode)
+            putParcelable("data", data)
         })
     }
     fun findScreen(type: Class<*>): ScreenController? = screens.values.lastOrNull { it.javaClass == type && !it.isDestroyed }

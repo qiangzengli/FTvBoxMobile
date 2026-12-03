@@ -123,6 +123,7 @@ class LocalFileScreen : ScreenController() {
         if (curr != null && !isStorageRoot(curr) && curr.parentFile != null) {
             loadDir(curr.parentFile)
         } else {
+            setResult(Activity.RESULT_CANCELED, null)
             super.onBackPressed()
         }
     }

@@ -41,14 +41,10 @@ fun KeyboardLayout(
     val initialKeyIndex = if (keys.size > 2) 2 else 0
 
     LaunchedEffect(focusRequestTrigger) {
-        if (focusRequestTrigger > 0) {
+        if (focusRequestTrigger > 0 && keys.isNotEmpty()) {
             withFrameNanos { }
-            if (!hostView.hasFocus()) {
-                hostView.requestFocus()
-            }
-            try {
+            if (hostView.hasFocus() || hostView.requestFocusFromTouch()) {
                 initialKeyFocusRequester.requestFocus()
-            } catch (_: IllegalStateException) {
             }
         }
     }

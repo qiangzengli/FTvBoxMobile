@@ -1263,16 +1263,23 @@ class LiveScreen : ScreenController() {
         mHandler.postDelayed(mPlaySelectedChannel, 2500)
     }
 
-    private val mmHandler = Handler(Looper.getMainLooper())
-    private var mLongPressRunnable: Runnable? = null
+    private var pendingConfirmKey = KeyEvent.KEYCODE_UNKNOWN
     private var centerLongPressTriggered = false
     private val LONG_PRESS_DELAY = 800L
 
-    private fun isLiveConfirmKey(keyCode: Int): Boolean {
-        return keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
-                keyCode == KeyEvent.KEYCODE_ENTER ||
-                keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
-                keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+    private val showSettingsOnLongPress = Runnable {
+        centerLongPressTriggered = true
+        showSettingGroup()
+    }
+
+    private fun isLiveConfirmKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER ||
+            keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+
+    private fun cancelConfirmPress() {
+        mHandler.removeCallbacks(showSettingsOnLongPress)
+        pendingConfirmKey = KeyEvent.KEYCODE_UNKNOWN
+        centerLongPressTriggered = false
     }
 
     private fun resetChannelListHideTimer() {
@@ -1287,6 +1294,17 @@ class LiveScreen : ScreenController() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
+        // Playback owns both events even if a long press moves focus into settings.
+        if (pendingConfirmKey != KeyEvent.KEYCODE_UNKNOWN && keyCode == pendingConfirmKey) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                val openChannels = !centerLongPressTriggered && !event.isCanceled
+                cancelConfirmPress()
+                if (openChannels && !isListOrSettingLayoutVisible() && backcontroller?.visibility != View.VISIBLE) {
+                    showChannelList()
+                }
+            }
+            return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_INFO || keyCode == KeyEvent.KEYCODE_HELP) {
                 if (event.repeatCount == 0) {
@@ -1399,13 +1417,9 @@ class LiveScreen : ScreenController() {
                 KeyEvent.KEYCODE_NUMPAD_ENTER,
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                     if (event.repeatCount == 0) {
-                        centerLongPressTriggered = false
-                        mLongPressRunnable?.let { mmHandler.removeCallbacks(it) }
-                        mLongPressRunnable = Runnable {
-                            centerLongPressTriggered = true
-                            showSettingGroup()
-                        }
-                        mLongPressRunnable?.let { mmHandler.postDelayed(it, LONG_PRESS_DELAY) }
+                        cancelConfirmPress()
+                        pendingConfirmKey = keyCode
+                        mHandler.postDelayed(showSettingsOnLongPress, LONG_PRESS_DELAY)
                     }
                     return true
                 }
@@ -1419,23 +1433,6 @@ class LiveScreen : ScreenController() {
                         return super.dispatchKeyEvent(event)
                     }
                     numericKeyDown(code)
-                    return true
-                }
-            }
-        } else if (event.action == KeyEvent.ACTION_UP) {
-            if (isLiveConfirmKey(keyCode)) {
-                mLongPressRunnable?.let {
-                    mmHandler.removeCallbacks(it)
-                    mLongPressRunnable = null
-                }
-                if (backcontroller?.visibility == View.VISIBLE && !isListOrSettingLayoutVisible()) {
-                    return super.dispatchKeyEvent(event)
-                }
-                if (!isListOrSettingLayoutVisible()) {
-                    if (!centerLongPressTriggered && event.repeatCount == 0) {
-                        showChannelList()
-                    }
-                    centerLongPressTriggered = false
                     return true
                 }
             }
@@ -1458,6 +1455,7 @@ class LiveScreen : ScreenController() {
     }
 
     override fun onPause() {
+        cancelConfirmPress()
         super.onPause()
         if (mVideoView != null && !exitingLivePlay) {
             mVideoView?.pause()
@@ -3287,39 +3285,24 @@ class LiveScreen : ScreenController() {
     }
 
     private fun getNextChannel(direction: Int): Array<Int> {
-        var channelGroupIndex = currentChannelGroupIndex
-        var liveChannelIndex = currentLiveChannelIndex
+        val groupIndex = currentChannelGroupIndex
+        if (groupIndex !in liveChannelGroupList.indices) return arrayOf(groupIndex, currentLiveChannelIndex)
+        val channels = getLiveChannels(groupIndex)
+        val nextIndex = currentLiveChannelIndex + direction
+        if (nextIndex in channels.indices) return arrayOf(groupIndex, nextIndex)
 
-        // 跨选分组模式下跳过加密频道分组（遥控器上下键换台/超时换源）
-        if (direction > 0) {
-            liveChannelIndex++
-            if (liveChannelIndex >= getLiveChannels(channelGroupIndex).size) {
-                liveChannelIndex = 0
-                if (Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false)) {
-                    do {
-                        channelGroupIndex++
-                        if (channelGroupIndex >= liveChannelGroupList.size) {
-                            channelGroupIndex = 0
-                        }
-                    } while (!liveChannelGroupList[channelGroupIndex].getGroupPassword().isNullOrEmpty() || channelGroupIndex == currentChannelGroupIndex)
+        if (Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false)) {
+            val groupCount = liveChannelGroupList.size
+            for (offset in 1 until groupCount) {
+                val candidateIndex = (groupIndex + direction * offset).mod(groupCount)
+                val candidate = liveChannelGroupList[candidateIndex]
+                val candidateChannels = candidate.getLiveChannels()
+                if (candidate.getGroupPassword().isNullOrEmpty() && !candidateChannels.isNullOrEmpty()) {
+                    return arrayOf(candidateIndex, if (direction > 0) 0 else candidateChannels.lastIndex)
                 }
-            }
-        } else {
-            liveChannelIndex--
-            if (liveChannelIndex < 0) {
-                if (Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false)) {
-                    do {
-                        channelGroupIndex--
-                        if (channelGroupIndex < 0) {
-                            channelGroupIndex = liveChannelGroupList.size - 1
-                        }
-                    } while (!liveChannelGroupList[channelGroupIndex].getGroupPassword().isNullOrEmpty() || channelGroupIndex == currentChannelGroupIndex)
-                }
-                liveChannelIndex = getLiveChannels(channelGroupIndex).size - 1
             }
         }
-
-        return arrayOf(channelGroupIndex, liveChannelIndex)
+        return arrayOf(groupIndex, if (direction > 0) 0 else channels.lastIndex)
     }
 
     private fun getFirstNoPasswordChannelGroup(): Int {

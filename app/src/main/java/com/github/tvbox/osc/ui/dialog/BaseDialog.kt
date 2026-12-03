@@ -245,9 +245,10 @@ open class BaseDialog : ComponentDialog {
             val screen = context.findScreenController()
                 ?: (context.findHostActivity() as? MainActivity)?.currentScreen
             val base = screen ?: context
-            if (ScreenUtils.needsTvUiModeOverride(base)) {
+            val tvConfig = ScreenUtils.tvConfigurationOverride(base)
+            if (tvConfig != null) {
                 return ContextThemeWrapper(base, 0).apply {
-                    applyOverrideConfiguration(ScreenUtils.createTvOverrideConfiguration(base.resources.configuration))
+                    applyOverrideConfiguration(tvConfig)
                 }
             }
             return base

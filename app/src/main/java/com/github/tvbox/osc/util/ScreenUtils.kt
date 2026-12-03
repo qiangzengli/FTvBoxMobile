@@ -72,16 +72,20 @@ object ScreenUtils {
             fontScale = 0f
             uiMode = (source.uiMode and Configuration.UI_MODE_NIGHT_MASK) or
                 Configuration.UI_MODE_TYPE_TELEVISION
+            orientation = Configuration.ORIENTATION_LANDSCAPE
         }
 
-    internal fun needsTvUiModeOverride(context: Context, isTv: Boolean = isTv(context)): Boolean {
-        if (!isTv) return false
-        val uiMode = try {
-            context.resources?.configuration?.uiMode
-        } catch (_: Throwable) {
-            null
-        } ?: return false
-        return (uiMode and Configuration.UI_MODE_TYPE_MASK) != Configuration.UI_MODE_TYPE_TELEVISION
+    internal fun tvConfigurationOverride(context: Context, isTv: Boolean = isTv(context)): Configuration? {
+        if (!isTv) return null
+        val source = context.resources.configuration
+        if ((source.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION &&
+            source.orientation == Configuration.ORIENTATION_LANDSCAPE
+        ) {
+            return null
+        }
+        // The screen inflates before the host applies its requested orientation.
+        // A portrait-qualified layout otherwise takes precedence over layout-television.
+        return createTvOverrideConfiguration(source)
     }
 
     internal fun detectTv(

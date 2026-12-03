@@ -92,7 +92,6 @@ class SettingsSection : ScreenSection() {
     private var selectLocalLive = false
     private var restoredApiDialog: Bundle? = null
     private var pendingApiState: Bundle? = null
-    private var reopenApiAfterLocalFile = false
     private var tvDanmuOpenText: TextView? = null
     private var tvDanmuApiText: TextView? = null
 
@@ -126,12 +125,14 @@ class SettingsSection : ScreenSection() {
         super.onViewCreated(view, savedInstanceState)
         selectLocalLive = savedInstanceState?.getBoolean("select_local_live") ?: false
         restoredApiDialog = savedInstanceState?.getBundle("api_dialog")
+        pendingApiState = savedInstanceState?.getBundle("pending_api_dialog")
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("select_local_live", selectLocalLive)
         apiDialog?.takeIf { it.isShowing }?.let { outState.putBundle("api_dialog", it.onSaveInstanceState()) }
+        outState.putBundle("pending_api_dialog", pendingApiState)
     }
 
     override fun init() {
@@ -689,9 +690,6 @@ class SettingsSection : ScreenSection() {
         apiDialog?.let { return it }
         val dialog = ApiDialog(requireContext())
         apiDialog = dialog
-        if (!EventBus.getDefault().isRegistered(dialog)) {
-            EventBus.getDefault().register(dialog)
-        }
         dialog.setOnListener(object : ApiDialog.OnListener {
             override fun onchange(api: String) {
                 val oldApi = Hawk.get(HawkConfig.API_URL, "")
@@ -706,9 +704,6 @@ class SettingsSection : ScreenSection() {
         })
         dialog.setOnDismissListener {
             mActivity?.hideSysBar()
-            if (EventBus.getDefault().isRegistered(dialog)) {
-                EventBus.getDefault().unregister(dialog)
-            }
             if (apiDialog === dialog) apiDialog = null
         }
         dialog.show()
@@ -841,7 +836,7 @@ class SettingsSection : ScreenSection() {
         val openDialog = apiDialog?.takeIf { it.isShowing }
         if (openDialog != null) {
             pendingApiState = openDialog.onSaveInstanceState()
-            reopenApiAfterLocalFile = true
+            apiDialog = null
             openDialog.dismiss()
         }
         val localIntent = Intent(ctx, LocalFileScreen::class.java).apply {
@@ -857,25 +852,16 @@ class SettingsSection : ScreenSection() {
             return
         }
         val savedState = pendingApiState
-        val shouldReopen = reopenApiAfterLocalFile
         pendingApiState = null
-        reopenApiAfterLocalFile = false
-        if (resultCode != android.app.Activity.RESULT_OK || data == null || data.data == null) {
-            if (shouldReopen) {
-                showApiDialog(savedState)
-            }
-            return
-        }
-        val uri = data.data ?: run {
-            if (shouldReopen) showApiDialog(savedState)
+        val uri = data?.data
+        if (resultCode != android.app.Activity.RESULT_OK || uri == null) {
+            savedState?.let(::showApiDialog)
             return
         }
         val api = localConfigToApi(uri)
         if (api.isEmpty()) {
             Toast.makeText(context, "读取本地配置失败", Toast.LENGTH_SHORT).show()
-            if (shouldReopen) {
-                showApiDialog(savedState)
-            }
+            savedState?.let(::showApiDialog)
             return
         }
         showApiDialog(savedState).setLocalApi(api, selectLocalLive)

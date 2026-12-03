@@ -109,9 +109,7 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
         attachBaseContext(host)
         val isTv = ScreenUtils.isTv(host)
         tvDevice = isTv
-        if (ScreenUtils.needsTvUiModeOverride(host, isTv)) {
-            applyOverrideConfiguration(ScreenUtils.createTvOverrideConfiguration(host.resources.configuration))
-        }
+        ScreenUtils.tvConfigurationOverride(host, isTv)?.let(::applyOverrideConfiguration)
         mContext = this
         intent = Intent().putExtras(arguments)
         pendingRequests = savedState?.getBundle("pending_requests") ?: Bundle()

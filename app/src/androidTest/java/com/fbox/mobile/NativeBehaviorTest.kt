@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -86,6 +87,7 @@ import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.HistoryHelper
 import com.github.tvbox.osc.util.M3u8
 import com.github.tvbox.osc.util.Proxy
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.viewmodel.SourceViewModel
 import com.orhanobut.hawk.Hawk
 import fi.iki.elonen.NanoHTTPD
@@ -100,6 +102,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -850,6 +853,32 @@ class NativeBehaviorTest {
     }
 
     @Test
+    fun tvLocalConfigCancelRestoresSubscriptionDraft() {
+        assumeTrue(ScreenUtils.isTv(context))
+        ScreenScenario.launch(SettingsScreen::class.java).use { settings ->
+            onView(withId(R.id.llApi)).perform(click())
+            onView(withId(R.id.input)).inRoot(isDialog()).perform(replaceText("https://example.com/vod.json"))
+            onView(withId(R.id.inputLive)).inRoot(isDialog()).perform(replaceText("https://example.com/live.m3u"))
+            onView(withId(R.id.inputSubmit)).inRoot(isDialog()).perform(click())
+            await(BooleanSupplier {
+                var pickerVisible = false
+                settings.onActivity { pickerVisible = it.hostActivity.currentScreen is LocalFileScreen }
+                pickerVisible
+            })
+            await(BooleanSupplier {
+                var returned = false
+                settings.onActivity {
+                    val picker = it.hostActivity.currentScreen as? LocalFileScreen
+                    if (picker != null) picker.onBackPressed() else returned = true
+                }
+                returned
+            })
+            onView(withId(R.id.input)).inRoot(isDialog()).check(matches(withText("https://example.com/vod.json")))
+            onView(withId(R.id.inputLive)).inRoot(isDialog()).check(matches(withText("https://example.com/live.m3u")))
+        }
+    }
+
+    @Test
     @Throws(Exception::class)
     fun linkPlaybackAcceptsPastedPhoneInput() {
         val playbackActivity = AtomicReference<com.github.tvbox.osc.base.ScreenController>()
@@ -1163,6 +1192,70 @@ class NativeBehaviorTest {
             onView(withText("设置")).perform(click())
             screenshot("live-settings")
             onView(withId(R.id.tvRightSettingLayout)).check(matches(isDisplayed()))
+        }
+    }
+
+    @Test
+    fun tvRemoteControlsWorkWithOneLiveGroup() {
+        assumeTrue(ScreenUtils.isTv(context))
+        Hawk.put(HawkConfig.LIVE_CROSS_GROUP, true)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        ScreenScenario.launch(LiveScreen::class.java).use { live ->
+            await(BooleanSupplier {
+                var playing = false
+                live.onActivity { playing = it.requireViewById<VideoView<*>>(R.id.mVideoView).getDuration() > 0 }
+                playing
+            })
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP)
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            await(BooleanSupplier {
+                var visible = false
+                live.onActivity { visible = it.requireViewById<View>(R.id.tvLeftChannnelListLayout).isShown }
+                visible
+            })
+            Espresso.pressBack()
+            await(BooleanSupplier {
+                var closed = false
+                live.onActivity { closed = !it.requireViewById<View>(R.id.tvLeftChannnelListLayout).isShown }
+                closed
+            })
+            val downTime = SystemClock.uptimeMillis()
+            instrumentation.sendKeySync(KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+            try {
+                await(BooleanSupplier {
+                    var visible = false
+                    live.onActivity { visible = it.requireViewById<View>(R.id.tvRightSettingLayout).isShown }
+                    visible
+                })
+            } finally {
+                instrumentation.sendKeySync(
+                    KeyEvent(downTime, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0)
+                )
+            }
+            onView(withId(R.id.tvRightSettingLayout)).check(matches(isDisplayed()))
+            onView(withId(R.id.tvLeftChannnelListLayout)).check(matches(not(isDisplayed())))
+        }
+    }
+
+    @Test
+    fun tvSearchKeyboardAcceptsDpadInput() {
+        assumeTrue(ScreenUtils.isTv(context))
+        ScreenScenario.launch(SearchScreen::class.java).use { search ->
+            await(BooleanSupplier {
+                var focused = false
+                search.onActivity {
+                    val keyboard = it.requireViewById<View>(R.id.keyBoardRoot)
+                    focused = keyboard.hasFocus()
+                    lastHomeStatus = "Search keyboard shown=${keyboard.isShown}, touch mode=${keyboard.isInTouchMode}, focus=${it.currentFocus}"
+                }
+                focused
+            })
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            onView(withId(R.id.etSearch)).check(matches(withText("AB")))
         }
     }
 

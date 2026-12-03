@@ -65,7 +65,7 @@ class SearchKeyboard @JvmOverloads constructor(
 
     fun requestKeyboardFocus(): Boolean {
         focusRequestTrigger++
-        return composeView?.requestFocus() == true || requestFocus()
+        return composeView?.requestFocusFromTouch() == true || requestFocusFromTouch()
     }
 
     fun setOnSearchKeyListener(listener: OnSearchKeyListener?) {
