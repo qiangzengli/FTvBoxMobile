@@ -91,6 +91,8 @@ class SettingsSection : ScreenSection() {
     private var apiDialog: ApiDialog? = null
     private var selectLocalLive = false
     private var restoredApiDialog: Bundle? = null
+    private var pendingApiState: Bundle? = null
+    private var reopenApiAfterLocalFile = false
     private var tvDanmuOpenText: TextView? = null
     private var tvDanmuApiText: TextView? = null
 
@@ -836,6 +838,12 @@ class SettingsSection : ScreenSection() {
     }
 
     private fun launchLocalFileBrowser(ctx: Context, live: Boolean) {
+        val openDialog = apiDialog?.takeIf { it.isShowing }
+        if (openDialog != null) {
+            pendingApiState = openDialog.onSaveInstanceState()
+            reopenApiAfterLocalFile = true
+            openDialog.dismiss()
+        }
         val localIntent = Intent(ctx, LocalFileScreen::class.java).apply {
             putExtra(LocalFileScreen.EXTRA_LIVE, live)
         }
@@ -845,16 +853,32 @@ class SettingsSection : ScreenSection() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_LOCAL_CONFIG || resultCode != android.app.Activity.RESULT_OK || data == null || data.data == null) {
+        if (requestCode != REQUEST_LOCAL_CONFIG) {
             return
         }
-        val uri = data.data ?: return
+        val savedState = pendingApiState
+        val shouldReopen = reopenApiAfterLocalFile
+        pendingApiState = null
+        reopenApiAfterLocalFile = false
+        if (resultCode != android.app.Activity.RESULT_OK || data == null || data.data == null) {
+            if (shouldReopen) {
+                showApiDialog(savedState)
+            }
+            return
+        }
+        val uri = data.data ?: run {
+            if (shouldReopen) showApiDialog(savedState)
+            return
+        }
         val api = localConfigToApi(uri)
         if (api.isEmpty()) {
             Toast.makeText(context, "读取本地配置失败", Toast.LENGTH_SHORT).show()
+            if (shouldReopen) {
+                showApiDialog(savedState)
+            }
             return
         }
-        showApiDialog().setLocalApi(api, selectLocalLive)
+        showApiDialog(savedState).setLocalApi(api, selectLocalLive)
     }
 
     private fun localConfigToApi(uri: Uri): String {
