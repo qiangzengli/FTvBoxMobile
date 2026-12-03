@@ -27,7 +27,7 @@ class HomeHotVodAdapter(private val style: ImgUtil.Style?, private var tvRateVal
     BaseQuickAdapter<Movie.Video, BaseViewHolder>(R.layout.item_user_hot_vod, ArrayList()) {
 
     private var defaultWidth: Int = 0
-    private var phoneListMode = false
+    private var listMode = false
 
     init {
         if (style != null) {
@@ -35,9 +35,9 @@ class HomeHotVodAdapter(private val style: ImgUtil.Style?, private var tvRateVal
         }
     }
 
-    fun setPhoneListMode(value: Boolean) {
-        if (phoneListMode == value) return
-        phoneListMode = value
+    fun setListMode(value: Boolean) {
+        if (listMode == value) return
+        listMode = value
         notifyDataSetChanged()
     }
 
@@ -94,15 +94,14 @@ class HomeHotVodAdapter(private val style: ImgUtil.Style?, private var tvRateVal
         val title = helper.getView<TextView>(R.id.tvName)
         val titleParams = title.layoutParams as LinearLayout.LayoutParams
         val isTv = ScreenUtils.isTv(mContext)
-        val listMode = !isTv && phoneListMode
 
         root.orientation = if (listMode) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         root.gravity = Gravity.CENTER_VERTICAL
-        val padding = if (listMode) MobileSheets.dp(mContext, 10f) else 0
+        val padding = if (listMode) listDimension(isTv, 10f) else 0
         root.setPadding(padding, padding, padding, padding)
-        imageParams.width = if (listMode) MobileSheets.dp(mContext, 80f) else ViewGroup.LayoutParams.MATCH_PARENT
+        imageParams.width = if (listMode) listDimension(isTv, 80f) else ViewGroup.LayoutParams.MATCH_PARENT
         imageParams.height = when {
-            listMode -> MobileSheets.dp(mContext, 112f)
+            listMode -> listDimension(isTv, 112f)
             isTv -> AutoSizeUtils.mm2px(mContext, 280f)
             else -> MobileSheets.dp(mContext, 148f)
         }
@@ -113,7 +112,7 @@ class HomeHotVodAdapter(private val style: ImgUtil.Style?, private var tvRateVal
             else -> MobileSheets.dp(mContext, 48f)
         }
         titleParams.weight = if (listMode) 1f else 0f
-        titleParams.leftMargin = if (listMode) MobileSheets.dp(mContext, 12f) else 0
+        titleParams.leftMargin = if (listMode) listDimension(isTv, 12f) else 0
         title.layoutParams = titleParams
         if (isTv) {
             title.setTextSize(TypedValue.COMPLEX_UNIT_PX, mContext.resources.getDimension(R.dimen.ts_22))
@@ -122,6 +121,9 @@ class HomeHotVodAdapter(private val style: ImgUtil.Style?, private var tvRateVal
         }
         if (!listMode) applyStyleToImage(ivThumb, isTv)
     }
+
+    private fun listDimension(isTv: Boolean, value: Float): Int =
+        if (isTv) AutoSizeUtils.mm2px(mContext, value) else MobileSheets.dp(mContext, value)
 
     private fun applyStyleToImage(ivThumb: ImageView, isTv: Boolean) {
         val curStyle = style ?: return
@@ -132,7 +134,7 @@ class HomeHotVodAdapter(private val style: ImgUtil.Style?, private var tvRateVal
         if (!isTv && mContext.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
             container.layoutParams = params
             container.post {
-                if (!phoneListMode && container.width > 0) {
+                if (!listMode && container.width > 0) {
                     val measured = container.layoutParams
                     val targetHeight = (container.width / ratio).toInt()
                     if (measured.height != targetHeight) {
@@ -148,7 +150,7 @@ class HomeHotVodAdapter(private val style: ImgUtil.Style?, private var tvRateVal
         params.height = AutoSizeUtils.mm2px(mContext, estimatedColMm / ratio)
         container.layoutParams = params
         container.post {
-            if (container.width > 0) {
+            if (!listMode && container.width > 0) {
                 val measured = container.layoutParams
                 val targetHeight = (container.width / ratio).toInt()
                 if (measured.height != targetHeight) {

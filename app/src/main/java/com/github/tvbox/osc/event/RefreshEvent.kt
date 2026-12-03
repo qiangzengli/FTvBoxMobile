@@ -42,5 +42,6 @@ class RefreshEvent {
         const val TYPE_DANMU_REFRESH = 19
         const val TYPE_PLAY_QUALITY = 20
         const val TYPE_CONFIG_AUTH_CHANGED = 21
+        const val TYPE_HOME_LAYOUT_CHANGED = 22
     }
 }

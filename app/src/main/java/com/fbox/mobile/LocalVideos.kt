@@ -11,6 +11,9 @@ object LocalVideos {
 
     @JvmStatic
     fun title(context: Context, uri: Uri): String {
+        if (uri.scheme == "file") {
+            uri.lastPathSegment?.takeIf { it.isNotBlank() }?.let { return it }
+        }
         try {
             context.contentResolver.query(
                 uri,

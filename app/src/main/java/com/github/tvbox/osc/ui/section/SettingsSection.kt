@@ -652,6 +652,7 @@ class SettingsSection : ScreenSection() {
                 override fun click(value: String, position: Int) {
                     Hawk.put(HawkConfig.HOME_REC_STYLE, position == 1)
                     tvRecStyleText?.text = value
+                    EventBus.getDefault().post(RefreshEvent(RefreshEvent.TYPE_HOME_LAYOUT_CHANGED))
                     dialog.dismiss()
                 }
 

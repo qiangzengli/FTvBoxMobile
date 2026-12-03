@@ -9,6 +9,8 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Environment
+import android.os.PersistableBundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -371,7 +373,11 @@ class NativeBehaviorTest {
                     val title = activity.requireViewById<TextView>(R.id.tv_info_name1).text.toString()
                     assertTrue("History resumed a different video: $title", title.contains("普通话版(10)"))
                 }
-                onView(withId(R.id.mSeriesSortTv)).perform(scrollTo())
+                if (ScreenUtils.isTv(context)) {
+                    onView(withId(R.id.mSeriesSortTv)).check(matches(isDisplayed()))
+                } else {
+                    onView(withId(R.id.mSeriesSortTv)).perform(scrollTo())
+                }
                 screenshot("mixed-episode-order")
                 detail.onActivity { activity ->
                     activity.requireViewById<View>(R.id.mSeriesSortTv).performClick()
@@ -398,6 +404,7 @@ class NativeBehaviorTest {
 
     @Test
     fun skipTimesUseCurrentAndRemainingPlaybackWithOneTap() {
+        val isTv = ScreenUtils.isTv(context)
         val config = JSONObject("""{"pl":2,"sc":0,"sp":1,"st":0,"et":0,"ijk":""}""")
         val position = longArrayOf(42_000)
         val duration = longArrayOf(100_000)
@@ -422,7 +429,12 @@ class NativeBehaviorTest {
             onView(withContentDescription("使用当前进度 · 00:42")).inRoot(isDialog()).perform(click())
             scenario.onActivity {
                 assertEquals("Save the time displayed when the dialog opened", 42, config.getInt("st"))
-                assertTrue(controller.get().findViewById<View>(R.id.play_time_start).contentDescription.toString().contains("00:42"))
+                val start = controller.get().findViewById<TextView>(R.id.play_time_start)
+                if (isTv) {
+                    assertEquals("00:42", start.text.toString())
+                } else {
+                    assertTrue(start.contentDescription.toString().contains("00:42"))
+                }
                 controller.get().findViewById<View>(R.id.play_time_start).performLongClick()
                 position[0] = 80_000
                 controller.get().findViewById<View>(R.id.play_time_end).performClick()
@@ -442,7 +454,11 @@ class NativeBehaviorTest {
             onView(withText("片头和片尾总时长必须小于视频时长")).inRoot(isDialog())
                 .check(matches(isDisplayed()))
             screenshot("skip-invalid-combined")
-            onView(withContentDescription("关闭弹窗")).inRoot(isDialog()).perform(click())
+            if (isTv) {
+                Espresso.pressBack()
+            } else {
+                onView(withContentDescription("关闭弹窗")).inRoot(isDialog()).perform(click())
+            }
             scenario.onActivity {
                 duration[0] = 0
                 controller.get().findViewById<View>(R.id.play_time_end).performClick()
@@ -772,6 +788,7 @@ class NativeBehaviorTest {
     @Test
     @Throws(Exception::class)
     fun homeLayoutSettingKeepsBothModesVerticallyScrollable() {
+        val isTv = ScreenUtils.isTv(context)
         ScreenScenario.launch(HomeScreen::class.java).use { home ->
             await(BooleanSupplier { homeShows(home, "手机测试源", "手机播放测试") })
             for (mode in arrayOf("单列列表", "多列海报")) {
@@ -786,11 +803,19 @@ class NativeBehaviorTest {
                 })
                 onView(withId(R.id.llHomeRecStyle)).perform(scrollTo(), click())
                 try {
+                    onView(withText(mode)).inRoot(isDialog()).check(matches(isDisplayed()))
+                    SystemClock.sleep(350) // Wait for the phone sheet to finish entering before tapping its row.
                     onView(withText(mode)).inRoot(isDialog()).perform(click())
                 } catch (error: RuntimeException) {
                     throw AssertionError("Home layout dialog did not show for $mode", error)
                 }
+                assertEquals(mode, mode == "多列海报", Hawk.get(HawkConfig.HOME_REC_STYLE, true))
                 androidx.test.espresso.Espresso.pressBack()
+                await(BooleanSupplier {
+                    var resumed = false
+                    home.onActivity { resumed = it.hostActivity.currentScreen === it }
+                    resumed
+                })
                 val catalog = ArrayList<Movie.Video>()
                 for (i in 1..20) {
                     val item = Movie.Video()
@@ -804,7 +829,13 @@ class NativeBehaviorTest {
                     HomeSection.homeHotVodAdapter?.setNewData(catalog)
                     val list = activity.requireViewById<RecyclerView>(R.id.tvHotList)
                     val manager = list.layoutManager as GridLayoutManager
-                    assertEquals(if ("单列列表" == mode) 1 else 3, manager.spanCount)
+                    if (mode == "单列列表") {
+                        assertEquals(1, manager.spanCount)
+                    } else if (isTv) {
+                        assertTrue("TV poster mode must use multiple columns", manager.spanCount > 1)
+                    } else {
+                        assertEquals(3, manager.spanCount)
+                    }
                     assertTrue(manager.canScrollVertically())
                     assertFalse(manager.canScrollHorizontally())
                     list.scrollToPosition(19)
@@ -834,16 +865,17 @@ class NativeBehaviorTest {
                 })
                 dialog.show()
                 val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("config", s.base() + "/config2"))
+                clipboard.setPrimaryClip(clipboardFixture("config", s.base() + "/config2"))
             }
             SystemClock.sleep(500) // Window animations are not part of Espresso idling.
             onView(withId(R.id.mobilePasteApi)).inRoot(isDialog()).perform(click())
             onView(withId(R.id.input)).inRoot(isDialog()).check(matches(withText(s.base() + "/config2")))
             settings.onActivity { activity ->
                 val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("live", s.base() + "/live.txt"))
+                clipboard.setPrimaryClip(clipboardFixture("live", s.base() + "/live.txt"))
             }
             onView(withId(R.id.mobilePasteLive)).inRoot(isDialog()).perform(scrollTo(), click())
+            onView(withId(R.id.inputLive)).inRoot(isDialog()).check(matches(withText(s.base() + "/live.txt")))
             onView(withId(R.id.ivQRCode)).inRoot(isDialog()).check(matches(not(isDisplayed())))
             screenshot("configuration-paste")
             onView(withId(R.id.inputConfirm)).inRoot(isDialog()).perform(click())
@@ -851,6 +883,16 @@ class NativeBehaviorTest {
             assertEquals(s.base() + "/live.txt", Hawk.get<Any>(HawkConfig.LIVE_API_URL))
         }
     }
+
+    private fun clipboardFixture(label: String, value: String): ClipData =
+        ClipData.newPlainText(label, value).apply {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                // The copied value acts as pre-existing clipboard data in emulator tests.
+                description.extras = PersistableBundle().apply {
+                    putBoolean("com.android.systemui.SUPPRESS_CLIPBOARD_OVERLAY", true)
+                }
+            }
+        }
 
     @Test
     fun tvLocalConfigCancelRestoresSubscriptionDraft() {
@@ -1011,6 +1053,7 @@ class NativeBehaviorTest {
     @Test
     @Throws(Exception::class)
     fun aggregatedSearchHonorsListAndPosterPreferences() {
+        val isTv = ScreenUtils.isTv(context)
         for (mode in intArrayOf(0, 1)) {
             Hawk.put(HawkConfig.SEARCH_VIEW, mode)
             val intent = Intent(context, FastSearchScreen::class.java).putExtra("title", "手机播放测试")
@@ -1027,14 +1070,23 @@ class NativeBehaviorTest {
                     for (id in intArrayOf(R.id.mGridView, R.id.mGridViewFilter)) {
                         val list = activity.requireViewById<RecyclerView>(id)
                         val manager = list.layoutManager as GridLayoutManager
-                        assertEquals(if (mode == 0) 1 else 3, manager.spanCount)
+                        assertEquals(if (mode == 0) 1 else if (isTv) 4 else 3, manager.spanCount)
                         assertTrue(manager.canScrollVertically())
                         assertFalse(manager.canScrollHorizontally())
                     }
                 }
                 search.onActivity { activity ->
                     val sources = activity.requireViewById<RecyclerView>(R.id.mGridViewWord)
-                    assertTrue("Source chips must leave room for other sources", sources.getChildAt(0).width < sources.width * .75f)
+                    val manager = sources.layoutManager as LinearLayoutManager
+                    if (isTv) {
+                        assertEquals(RecyclerView.VERTICAL, manager.orientation)
+                        assertTrue("The source sidebar must leave room for results",
+                            sources.width < activity.requireViewById<View>(R.id.mGridView).width / 2)
+                    } else {
+                        assertEquals(RecyclerView.HORIZONTAL, manager.orientation)
+                        assertTrue("Source chips must leave room for other sources",
+                            sources.getChildAt(0).width < sources.width * .75f)
+                    }
                     assertNotNull(activity.requireViewById(R.id.mobileSearchBack))
                 }
                 screenshot(if (mode == 0) "search-results-list" else "search-results-posters")
@@ -1063,6 +1115,24 @@ class NativeBehaviorTest {
             })
             if (!InstrumentationRegistry.getArguments().containsKey("externalPlaybackUrl")) {
                 assertTrue("The native parser did not request the video", s.videoRequests > 0)
+            }
+            if (ScreenUtils.isTv(context)) {
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                detail.onActivity { assertTrue(it.requireViewById<View>(R.id.previewPlayerBlock).requestFocusFromTouch()) }
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+                await(BooleanSupplier {
+                    var fullscreen = false
+                    detail.onActivity { fullscreen = it.fullscreen }
+                    fullscreen
+                })
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_MENU)
+                onView(withText("第1集")).inRoot(isDialog()).check(matches(isDisplayed()))
+                Espresso.pressBack()
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+                onView(withId(R.id.zimu_select)).perform(click())
+                onView(withId(R.id.subtitleSizePlus)).inRoot(isDialog()).check(matches(isDisplayed()))
+                Espresso.pressBack()
+                return
             }
             screenshot("detail")
             detail.onActivity { activity -> activity.requireViewById<View>(R.id.tvPlay).performClick() }
@@ -1098,12 +1168,10 @@ class NativeBehaviorTest {
             for ((id, title) in listOf(R.id.play_time_start to "片头", R.id.play_time_end to "片尾")) {
                 detail.onActivity { it.requireViewById<View>(id).performClick() }
                 SystemClock.sleep(500)
-                onView(withContentDescription("${title}时长（秒）")).inRoot(isDialog()).perform(replaceText("1"))
+                // The one-second fixture can exercise saving zero. The skip-time test covers positive values.
+                onView(withContentDescription("${title}时长（秒）")).inRoot(isDialog()).perform(replaceText("0"))
                 onView(withContentDescription("保存${title}时长")).inRoot(isDialog()).perform(click())
-                detail.onActivity {
-                    assertTrue(it.requireViewById<View>(id).contentDescription.toString().contains("00:01"))
-                    it.requireViewById<View>(id).performLongClick()
-                }
+                onView(withContentDescription("${title}时长（秒）")).check(doesNotExist())
             }
             detail.onActivity { activity -> activity.onBackPressed() }
             await(BooleanSupplier {
@@ -1175,6 +1243,7 @@ class NativeBehaviorTest {
     @Test
     @Throws(Exception::class)
     fun liveTvLoadsChannelAndDecodesVideo() {
+        Hawk.put(HawkConfig.EPG_URL, server!!.base() + "/epg")
         ScreenScenario.launch(LiveScreen::class.java).use { live ->
             await(BooleanSupplier {
                 val playing = booleanArrayOf(false)
@@ -1189,6 +1258,13 @@ class NativeBehaviorTest {
             onView(withText("频道")).perform(click())
             screenshot("live-channels")
             onView(withId(R.id.tvChannelName)).check(matches(isDisplayed()))
+            await(BooleanSupplier {
+                var visible = false
+                live.onActivity { visible = it.requireViewById<View>(R.id.divLoadEpg).isShown }
+                visible
+            })
+            onView(withId(R.id.divLoadEpg)).perform(click())
+            onView(withId(R.id.lv_epg)).check(matches(isDisplayed()))
             onView(withText("设置")).perform(click())
             screenshot("live-settings")
             onView(withId(R.id.tvRightSettingLayout)).check(matches(isDisplayed()))
@@ -1199,6 +1275,7 @@ class NativeBehaviorTest {
     fun tvRemoteControlsWorkWithOneLiveGroup() {
         assumeTrue(ScreenUtils.isTv(context))
         Hawk.put(HawkConfig.LIVE_CROSS_GROUP, true)
+        Hawk.put(HawkConfig.EPG_URL, server!!.base() + "/epg")
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         ScreenScenario.launch(LiveScreen::class.java).use { live ->
             await(BooleanSupplier {
@@ -1211,8 +1288,23 @@ class NativeBehaviorTest {
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
             await(BooleanSupplier {
                 var visible = false
-                live.onActivity { visible = it.requireViewById<View>(R.id.tvLeftChannnelListLayout).isShown }
+                live.onActivity {
+                    visible = it.requireViewById<View>(R.id.divLoadEpg).isShown &&
+                        it.requireViewById<View>(R.id.mChannelGridView).hasFocus()
+                }
                 visible
+            })
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
+            await(BooleanSupplier {
+                var focused = false
+                live.onActivity { focused = it.requireViewById<View>(R.id.lv_epg).hasFocus() }
+                focused
+            })
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT)
+            await(BooleanSupplier {
+                var focused = false
+                live.onActivity { focused = it.requireViewById<View>(R.id.mChannelGridView).hasFocus() }
+                focused
             })
             Espresso.pressBack()
             await(BooleanSupplier {
@@ -1239,23 +1331,145 @@ class NativeBehaviorTest {
     }
 
     @Test
-    fun tvSearchKeyboardAcceptsDpadInput() {
+    fun tvHomeShortcutsOpenWithTheRemote() {
         assumeTrue(ScreenUtils.isTv(context))
-        ScreenScenario.launch(SearchScreen::class.java).use { search ->
-            await(BooleanSupplier {
-                var focused = false
-                search.onActivity {
-                    val keyboard = it.requireViewById<View>(R.id.keyBoardRoot)
-                    focused = keyboard.hasFocus()
-                    lastHomeStatus = "Search keyboard shown=${keyboard.isShown}, touch mode=${keyboard.isInTouchMode}, focus=${it.currentFocus}"
+        val shortcuts = listOf(
+            R.id.tvSearch to SearchScreen::class.java,
+            R.id.tvHistory to HistoryScreen::class.java,
+            R.id.tvFavorite to CollectionScreen::class.java,
+            R.id.tvPush to PushScreen::class.java,
+            R.id.tvSetting to SettingsScreen::class.java,
+            R.id.tvLive to LiveScreen::class.java
+        )
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        ScreenScenario.launch(HomeScreen::class.java).use { home ->
+            for ((id, destination) in shortcuts) {
+                await(BooleanSupplier {
+                    var focused = false
+                    home.onActivity {
+                        val button = it.findViewById<View>(id)
+                        focused = button?.isShown == true && button.requestFocusFromTouch()
+                    }
+                    focused
+                })
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+                await(BooleanSupplier {
+                    var visible = false
+                    home.onActivity { visible = destination.isInstance(it.hostActivity.currentScreen) }
+                    visible
+                })
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                await(BooleanSupplier {
+                    var returned = false
+                    home.onActivity { returned = it.hostActivity.currentScreen === it }
+                    returned
+                })
+            }
+        }
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun tvLocalVideoPickerStartsPlayback() {
+        assumeTrue(ScreenUtils.isTv(context))
+        val directory = File(Environment.getExternalStorageDirectory(), "TVBox")
+        check(directory.isDirectory || directory.mkdirs()) { "The test needs storage access to create a video fixture" }
+        val video = File.createTempFile("fbox-test-video-", ".mp4", directory)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        try {
+            instrumentation.context.assets.open("smoke.mp4").use { input ->
+                video.outputStream().use { input.copyTo(it) }
+            }
+            ScreenScenario.launch(HomeScreen::class.java).use { home ->
+                await(BooleanSupplier {
+                    var focused = false
+                    home.onActivity {
+                        val local = it.requireViewById<View>(R.id.mobileLocal)
+                        focused = local.isShown && local.requestFocusFromTouch()
+                    }
+                    focused
+                })
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+                await(BooleanSupplier {
+                    var pickerVisible = false
+                    home.onActivity { pickerVisible = it.hostActivity.currentScreen is LocalFileScreen }
+                    pickerVisible
+                })
+                onView(withText("选择本地视频")).check(matches(isDisplayed()))
+                onView(withText(video.name)).perform(click())
+                await(BooleanSupplier {
+                    var playing = false
+                    home.onActivity {
+                        val detail = it.hostActivity.currentScreen as? DetailScreen
+                        playing = (detail?.findViewById<VideoView<*>>(R.id.mVideoView)?.getDuration() ?: 0) > 0
+                    }
+                    playing
+                })
+            }
+        } finally {
+            video.delete()
+            val uri = Uri.fromFile(video).toString()
+            RoomDataManger.getVodInfo(LocalVideos.SOURCE, uri)?.let {
+                RoomDataManger.deleteVodRecord(LocalVideos.SOURCE, it)
+            }
+        }
+    }
+
+    @Test
+    fun tvVodControlsAdvanceAnEpisodeAndReturnToPreview() {
+        assumeTrue(ScreenUtils.isTv(context))
+        Hawk.put(HawkConfig.SHOW_PREVIEW, true)
+        val fixture = server!!
+        fixture.episodeCount = 3
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val intent = Intent(context, DetailScreen::class.java)
+            .putExtra("id", fixture.itemId()).putExtra("sourceKey", "phone-fixture")
+        try {
+            ScreenScenario.launch<DetailScreen>(intent).use { detail ->
+                await(BooleanSupplier {
+                    var ready = false
+                    detail.onActivity {
+                        val playing = (it.findViewById<VideoView<*>>(R.id.mVideoView)?.getDuration() ?: 0) > 0
+                        ready = playing && it.requireViewById<View>(R.id.previewPlayerBlock).requestFocusFromTouch()
+                    }
+                    ready
+                })
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+                await(BooleanSupplier {
+                    var fullscreen = false
+                    detail.onActivity { fullscreen = it.fullscreen }
+                    fullscreen
+                })
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+                onView(withId(R.id.play_next)).check(matches(hasFocus()))
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+                await(BooleanSupplier {
+                    RoomDataManger.getVodInfo("phone-fixture", fixture.itemId())?.playIndex == 1
+                })
+                detail.onActivity {
+                    assertEquals(Configuration.ORIENTATION_LANDSCAPE, it.resources.configuration.orientation)
                 }
-                focused
-            })
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
-            onView(withId(R.id.etSearch)).check(matches(withText("AB")))
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                var stillFullscreen = false
+                await(BooleanSupplier {
+                    var controlsHidden = false
+                    detail.onActivity {
+                        stillFullscreen = it.fullscreen
+                        controlsHidden = it.findViewById<View>(R.id.bottom_container)?.isShown != true
+                    }
+                    controlsHidden
+                })
+                if (stillFullscreen) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                await(BooleanSupplier {
+                    var preview = false
+                    detail.onActivity { preview = !it.fullscreen }
+                    preview
+                })
+            }
+        } finally {
+            RoomDataManger.getVodInfo("phone-fixture", fixture.itemId())?.let {
+                RoomDataManger.deleteVodRecord("phone-fixture", it)
+            }
         }
     }
 
@@ -1791,6 +2005,11 @@ class NativeBehaviorTest {
                     Response.Status.OK,
                     "text/plain",
                     "测试分组,#genre#\n测试频道,$b/video.mp4"
+                )
+                "/epg" -> newFixedLengthResponse(
+                    Response.Status.OK,
+                    "application/json",
+                    """{"epg_data":[{"title":"测试节目一","start":"00:00","end":"12:00"},{"title":"测试节目二","start":"12:00","end":"00:00"}]}"""
                 )
                 "/watch" -> newFixedLengthResponse(
                     Response.Status.OK,

@@ -1,5 +1,6 @@
 package com.github.tvbox.osc.ui.section
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
@@ -21,7 +22,6 @@ import com.github.tvbox.osc.base.ScreenSection
 import com.github.tvbox.osc.bean.Movie
 import com.github.tvbox.osc.cache.RoomDataManger
 import com.github.tvbox.osc.event.RefreshEvent
-import com.github.tvbox.osc.event.ServerEvent
 import com.github.tvbox.osc.ui.activity.CollectionScreen
 import com.github.tvbox.osc.ui.activity.DetailScreen
 import com.github.tvbox.osc.ui.activity.FastSearchScreen
@@ -81,6 +81,8 @@ class HomeSection : ScreenSection(), View.OnClickListener {
     private var style: ImgUtil.Style? = null
 
     companion object {
+        private const val REQUEST_LOCAL_VIDEO = 1001
+
         @JvmField
         var homeHotVodAdapter: HomeHotVodAdapter? = null
 
@@ -105,42 +107,7 @@ class HomeSection : ScreenSection(), View.OnClickListener {
 
     override fun onFragmentResume() {
         super.onFragmentResume()
-        val ctx = context ?: requireContext()
-        val isTv = ScreenUtils.isTv(ctx)
-        val multiColumn = Hawk.get(HawkConfig.HOME_REC_STYLE, false)
-        val hasSourceRecStyle = style != null && Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 1
-        var spanCount = when {
-            isTv -> {
-                var count = if (isBaseOnWidth) 5 else 6
-                if (hasSourceRecStyle && style?.type != "list") {
-                    count = Math.max(2, ImgUtil.spanCountByStyle(style, count))
-                }
-                count
-            }
-            requireActivity().isPhonePortrait() -> {
-                var count = if (multiColumn) 3 else 1
-                if (multiColumn && hasSourceRecStyle) {
-                    count = Math.max(1, Math.min(3, ImgUtil.spanCountByStyle(style, count)))
-                }
-                count
-            }
-            else -> {
-                var count = if (multiColumn) (if (isBaseOnWidth) 5 else 6) else 1
-                if (multiColumn && hasSourceRecStyle) {
-                    count = ImgUtil.spanCountByStyle(style, count)
-                }
-                count
-            }
-        }
-        tvHotList?.visibility = View.VISIBLE
-        tvHotList?.setHasFixedSize(false)
-        val existingLayoutManager = tvHotList?.layoutManager as? V7GridLayoutManager
-        if (existingLayoutManager == null || existingLayoutManager.spanCount != spanCount) {
-            tvHotList?.layoutManager = V7GridLayoutManager(ctx, spanCount)
-        }
-        val padding = if (isTv) AutoSizeUtils.mm2px(ctx, 12f) else MobileSheets.dp(ctx, 8f)
-        tvHotList?.setPadding(padding, padding, padding, padding)
-        homeHotVodAdapter?.setPhoneListMode(!isTv && spanCount == 1)
+        updateHomeLayout()
         if (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 2) {
             val allVodRecord = RoomDataManger.getAllVodRecord(20)
             val vodList = ArrayList<Movie.Video>()
@@ -158,6 +125,47 @@ class HomeSection : ScreenSection(), View.OnClickListener {
             }
             homeHotVodAdapter?.setNewData(vodList)
         }
+    }
+
+    private fun updateHomeLayout() {
+        val list = findViewById<TvRecyclerView>(R.id.tvHotList) ?: return
+        val ctx = requireContext()
+        val isTv = ScreenUtils.isTv(ctx)
+        val multiColumn = Hawk.get(HawkConfig.HOME_REC_STYLE, false)
+        val hasSourceRecStyle = style != null && Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 1
+        val spanCount = when {
+            !multiColumn -> 1
+            isTv -> {
+                var count = if (isBaseOnWidth) 5 else 6
+                if (hasSourceRecStyle && style?.type != "list") {
+                    count = Math.max(2, ImgUtil.spanCountByStyle(style, count))
+                }
+                count
+            }
+            requireActivity().isPhonePortrait() -> {
+                var count = 3
+                if (hasSourceRecStyle) {
+                    count = ImgUtil.spanCountByStyle(style, count).coerceIn(1, 3)
+                }
+                count
+            }
+            else -> {
+                var count = if (isBaseOnWidth) 5 else 6
+                if (hasSourceRecStyle) {
+                    count = ImgUtil.spanCountByStyle(style, count)
+                }
+                count
+            }
+        }
+        list.visibility = View.VISIBLE
+        list.setHasFixedSize(false)
+        val existingLayoutManager = list.layoutManager as? V7GridLayoutManager
+        if (existingLayoutManager == null || existingLayoutManager.spanCount != spanCount) {
+            list.layoutManager = V7GridLayoutManager(ctx, spanCount)
+        }
+        val padding = if (isTv) AutoSizeUtils.mm2px(ctx, 12f) else MobileSheets.dp(ctx, 8f)
+        list.setPadding(padding, padding, padding, padding)
+        (list.adapter as? HomeHotVodAdapter)?.setListMode(spanCount == 1)
     }
 
     override fun getLayoutResID(): Int {
@@ -203,7 +211,8 @@ class HomeSection : ScreenSection(), View.OnClickListener {
                 false
             }
         }
-        for (button in listOfNotNull(tvLive, tvSearch, tvSetting, tvHistory, tvPush, tvCollect)) {
+        val localFiles = findViewById<View>(R.id.mobileLocal)
+        for (button in listOfNotNull(tvLive, tvSearch, tvSetting, tvHistory, tvPush, tvCollect, localFiles)) {
             button.setOnClickListener(this)
             button.onFocusChangeListener = focusChangeListener
             if (isTv) {
@@ -211,15 +220,14 @@ class HomeSection : ScreenSection(), View.OnClickListener {
                 button.nextFocusDownId = R.id.tvHotList
             }
         }
-        val localFiles: View? = findViewById(R.id.mobileLocal)
-        if (isTv) {
-            localFiles?.visibility = View.GONE
-        } else {
-            localFiles?.setOnClickListener {
+        localFiles?.setOnClickListener {
+            if (isTv) {
+                openLocalVideoBrowser()
+            } else {
                 try {
                     localVideoPicker.launch(arrayOf("video/*"))
                 } catch (_: ActivityNotFoundException) {
-                    jumpActivity(LocalFileScreen::class.java)
+                    openLocalVideoBrowser()
                 }
             }
         }
@@ -413,6 +421,18 @@ class HomeSection : ScreenSection(), View.OnClickListener {
         }
     }
 
+    private fun openLocalVideoBrowser() {
+        val intent = Intent(requireContext(), LocalFileScreen::class.java)
+            .putExtra(LocalFileScreen.EXTRA_VIDEO, true)
+        startActivityForResult(intent, REQUEST_LOCAL_VIDEO)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQUEST_LOCAL_VIDEO || resultCode != Activity.RESULT_OK) return
+        val uri = data?.data ?: return
+        startActivity(LocalVideos.intent(requireContext(), uri))
+    }
+
     override fun onClick(v: View) {
         // takagen99: Remove Delete Mode
         HawkConfig.hotVodDelete = false
@@ -428,8 +448,9 @@ class HomeSection : ScreenSection(), View.OnClickListener {
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
-    fun server(event: ServerEvent) {
-        if (event.type == ServerEvent.SERVER_CONNECTION) {
+    fun onRefresh(event: RefreshEvent) {
+        if (event.type == RefreshEvent.TYPE_HOME_LAYOUT_CHANGED) {
+            updateHomeLayout()
         }
     }
 

@@ -4,8 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
-import android.view.KeyEvent
 import android.view.View
+import android.webkit.MimeTypeMap
 import android.widget.TextView
 import android.widget.Toast
 import com.chad.library.adapter.base.BaseQuickAdapter
@@ -21,12 +21,13 @@ import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
 import me.jessyan.autosize.utils.AutoSizeUtils
 import java.io.File
 import java.util.ArrayList
-import java.util.Arrays
+import java.util.Locale
 
 class LocalFileScreen : ScreenController() {
 
     companion object {
         const val EXTRA_LIVE = "live"
+        const val EXTRA_VIDEO = "video"
     }
 
     private var fileList: TvRecyclerView? = null
@@ -36,6 +37,7 @@ class LocalFileScreen : ScreenController() {
     private var adapter: LocalFileAdapter? = null
     private var currentDir: File? = null
     private var rootDir: File? = null
+    private var selectingVideo = false
 
     override fun getLayoutResID(): Int {
         return R.layout.activity_local_file
@@ -55,8 +57,12 @@ class LocalFileScreen : ScreenController() {
             if (item != null) open(item)
         }
         initRoot()
-        val live = intent != null && intent.getBooleanExtra(EXTRA_LIVE, false)
-        tvTitle?.text = if (live) "选择直播配置文件" else "选择点播配置文件"
+        selectingVideo = intent.getBooleanExtra(EXTRA_VIDEO, false)
+        tvTitle?.text = when {
+            selectingVideo -> "选择本地视频"
+            intent.getBooleanExtra(EXTRA_LIVE, false) -> "选择直播配置文件"
+            else -> "选择点播配置文件"
+        }
         loadDir(rootDir)
     }
 
@@ -79,7 +85,9 @@ class LocalFileScreen : ScreenController() {
             files.add(dir.parentFile!!)
         }
         val children = dir.listFiles()
-        if (children == null && ScreenUtils.isTv(this) && !XXPermissions.isGranted(this, Permission.Group.STORAGE)) {
+        if (children == null && (selectingVideo || ScreenUtils.isTv(this)) &&
+            !XXPermissions.isGranted(this, Permission.Group.STORAGE)
+        ) {
             XXPermissions.with(this)
                 .permission(Permission.Group.STORAGE)
                 .request(object : OnPermissionCallback {
@@ -90,8 +98,10 @@ class LocalFileScreen : ScreenController() {
                     override fun onDenied(permissions: List<String>, never: Boolean) {}
                 })
         }
-        if (children != null) {
-            files.addAll(Arrays.asList(*children))
+        children?.filterTo(files) { file ->
+            !selectingVideo || file.isDirectory ||
+                MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT))
+                    ?.startsWith("video/") == true
         }
         adapter?.setParentDir(if (isStorageRoot(dir)) null else dir.parentFile)
         files.sortWith { left, right ->

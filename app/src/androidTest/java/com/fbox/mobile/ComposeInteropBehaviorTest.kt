@@ -1,7 +1,9 @@
 package com.fbox.mobile
 
+import android.view.KeyEvent
 import android.widget.TextView
 import androidx.activity.ComponentDialog
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -15,7 +17,11 @@ import androidx.core.widget.NestedScrollView
 import com.fbox.mobile.ScreenScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.espresso.Espresso
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.base.DefaultFailureHandler
+import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.viewpager.widget.ViewPager
 import com.github.tvbox.osc.R
@@ -23,6 +29,7 @@ import com.github.tvbox.osc.bean.SourceBean
 import com.github.tvbox.osc.ui.activity.SearchScreen
 import com.github.tvbox.osc.ui.dialog.SearchCheckboxDialog
 import com.github.tvbox.osc.util.HawkConfig
+import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.util.SearchHelper
 import com.orhanobut.hawk.Hawk
 import com.github.tvbox.osc.ui.activity.PushScreen
@@ -34,6 +41,7 @@ import com.github.tvbox.osc.ui.dialog.ApiHistoryDialog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -80,16 +88,33 @@ class ComposeInteropBehaviorTest {
 
     @Test
     fun composeAboutSheetHasBoundedHeightInsideNativeDialog() {
+        val isTv = ScreenUtils.isTv(InstrumentationRegistry.getInstrumentation().targetContext)
+        val edition = if (isTv) "FBox Android TV 版" else "FBox Android 手机版"
         ScreenScenario.launch(PushScreen::class.java).use { scenario ->
             val shown = AtomicReference<AboutDialog>()
             scenario.onActivity { activity ->
                 shown.set(AboutDialog(activity).apply { show() })
             }
             try {
-                compose.onNodeWithText("FBox Android 手机版", substring = true).assertIsDisplayed()
+                compose.onNodeWithText(edition, substring = true).assertIsDisplayed()
+                if (isTv) compose.onNodeWithText("关闭").assertIsDisplayed()
             } finally {
                 scenario.onActivity { shown.get().dismiss() }
             }
+        }
+    }
+
+    @Test
+    fun tvSearchKeyboardAcceptsDpadInput() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue(ScreenUtils.isTv(instrumentation.targetContext))
+        ScreenScenario.launch(SearchScreen::class.java).use {
+            compose.onNodeWithText("A").assertIsFocused()
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT)
+            compose.onNodeWithText("B").assertIsFocused()
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            onView(withId(R.id.etSearch)).check(matches(withText("AB")))
         }
     }
 
