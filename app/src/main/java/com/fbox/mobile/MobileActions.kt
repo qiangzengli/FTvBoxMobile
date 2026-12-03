@@ -1,8 +1,6 @@
 package com.fbox.mobile
 
 import android.os.Build
-import android.text.Editable
-import android.text.TextWatcher
 import android.text.method.TransformationMethod
 import android.graphics.Rect
 import android.view.Gravity
@@ -18,13 +16,13 @@ import com.github.tvbox.osc.util.ScreenUtils
 
 /** Compact actions keep the original View, text state and controller listeners. */
 object MobileActions {
-    private object IconOnly : TransformationMethod {
-        override fun getTransformation(source: CharSequence?, view: View?): CharSequence = ""
-        override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {}
-    }
-
-    private class IconCaption(private val caption: String) : TransformationMethod {
+    private class ActionTransformation(
+        private val label: String,
+        private val caption: String?
+    ) : TransformationMethod {
         override fun getTransformation(source: CharSequence?, view: View?): CharSequence {
+            if (view is TextView) describe(view, source, label)
+            if (caption == null) return ""
             if (view?.id == R.id.play_speed) {
                 val speed = source?.toString()?.removeSuffix("x")?.removeSuffix("×")?.toFloatOrNull()
                 if (speed != null) return (if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()) + "×"
@@ -32,6 +30,26 @@ object MobileActions {
             return caption
         }
         override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {}
+    }
+
+    private fun describe(button: TextView, source: CharSequence?, label: String) {
+        val state = source?.toString()?.trim().orEmpty()
+        when (button.id) {
+            R.id.tvCollect -> {
+                val selected = state.contains("取消") || state.contains("已收藏")
+                if (button.isSelected != selected) button.isSelected = selected
+            }
+            R.id.play_time_start, R.id.play_time_end -> {
+                val selected = state.contains(":") && state != "00:00" && state != "00:00:00"
+                if (button.isSelected != selected) button.isSelected = selected
+            }
+        }
+        val description = if (state.isEmpty() || state == label) label else "$label：$state"
+        if (button.contentDescription != description) {
+            button.contentDescription = description
+            if (Build.VERSION.SDK_INT >= 26) button.tooltipText = description
+            else if (!button.isLongClickable) TooltipCompat.setTooltipText(button, description)
+        }
     }
 
     fun bind(button: TextView, icon: Int, label: String, caption: String? = null) {
@@ -48,7 +66,7 @@ object MobileActions {
         button.gravity = Gravity.CENTER
         button.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
         button.setSingleLine(true)
-        button.transformationMethod = if (caption == null) IconOnly else IconCaption(caption)
+        button.transformationMethod = ActionTransformation(label, caption)
         if (caption != null) {
             button.textSize = 10f
             button.includeFontPadding = false
@@ -73,24 +91,7 @@ object MobileActions {
             if (params is LinearLayout.LayoutParams) params.weight = 0f
             button.layoutParams = params
         }
-        fun describe() {
-            val state = button.text.toString().trim()
-            when (button.id) {
-                R.id.tvCollect -> button.isSelected = state.contains("取消") || state.contains("已收藏")
-                R.id.play_time_start, R.id.play_time_end ->
-                    button.isSelected = state.contains(":") && state != "00:00" && state != "00:00:00"
-            }
-            val description = if (state.isEmpty() || state == label) label else "$label：$state"
-            button.contentDescription = description
-            if (Build.VERSION.SDK_INT >= 26) button.tooltipText = description
-            else if (!button.isLongClickable) TooltipCompat.setTooltipText(button, description)
-        }
-        button.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) { describe() }
-        })
-        describe()
+        describe(button, button.text, label)
     }
 
     private fun centerCaption(button: TextView) {

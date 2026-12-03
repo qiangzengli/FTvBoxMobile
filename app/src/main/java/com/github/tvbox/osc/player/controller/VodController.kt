@@ -836,10 +836,9 @@ class VodController(context: Context) : BaseController(context) {
         }
         mScreenDisplay?.nextFocusRightId = R.id.play_next
         mNextBtn?.nextFocusLeftId = R.id.screen_display
+        com.fbox.mobile.MobilePlayerControls.install(this)
         if (ScreenUtils.isTv(context)) {
             configureTvControls()
-        } else {
-            com.fbox.mobile.MobilePlayerControls.install(this)
         }
     }
 

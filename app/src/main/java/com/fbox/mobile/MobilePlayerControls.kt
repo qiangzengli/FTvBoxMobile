@@ -41,7 +41,6 @@ object MobilePlayerControls {
 
     @JvmStatic
     fun install(root: View) {
-        if (ScreenUtils.isTv(root.context)) return
         val group = root.findViewById<LinearLayout>(R.id.play_btn_group) ?: return
         if (root.findViewById<View>(R.id.play_more) != null) return
         val hidden = LinearLayout(root.context).apply { visibility = View.GONE }
@@ -78,7 +77,13 @@ object MobilePlayerControls {
             val dialog = BaseDialog(root.context)
             dialog.setTitle("播放设置")
             val widthDp = root.resources.displayMetrics.widthPixels / root.resources.displayMetrics.density
-            val availableWidth = minOf(widthDp, 380f) - 36f
+            val availableWidth = if (ScreenUtils.isTv(root.context)) {
+                val maxWidth = widthDp * 0.72f
+                val minWidth = minOf(maxWidth, 420f)
+                (widthDp * 0.54f).coerceIn(minWidth, maxWidth) - 40f
+            } else {
+                minOf(widthDp, 380f) - 36f
+            }
             val columns = if (availableWidth >= 300f) 3 else 2
             val cellWidth = (availableWidth - (columns - 1) * 8f) / columns
             val grid = GridLayout(root.context).apply { columnCount = columns }
