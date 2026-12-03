@@ -476,7 +476,7 @@ open class PlaybackSection : ScreenSection() {
         }
         val headers = if (webHeaderMap == null) null else HashMap(webHeaderMap)
         val video = CastVideo(getCastUrl(playUrl ?: ""), getCastTitle(), headers, getCastPosition())
-        val dialog = CastDeviceDialog(requireActivity(), video)
+        val dialog = CastDeviceDialog(context ?: requireContext(), video)
         dialog.setOnCastListener(object : CastDeviceDialog.OnCastListener {
             override fun onCastSuccess() {
                 mVideoView?.pause()
@@ -539,7 +539,8 @@ open class PlaybackSection : ScreenSection() {
     @Throws(Exception::class)
     fun selectMySubtitle() {
         val act = activity ?: return
-        val subtitleDialog = SubtitleDialog(act)
+        val dialogCtx = context ?: act
+        val subtitleDialog = SubtitleDialog(dialogCtx)
         val mediaPlayer = mVideoView?.getMediaPlayer()
         val hasInternal = (mController?.mSubtitleView?.hasInternal == true) || hasExoInternalSubtitle(mediaPlayer)
         subtitleDialog.selectInternal?.visibility = if (hasInternal) View.VISIBLE else View.GONE
@@ -579,7 +580,7 @@ open class PlaybackSection : ScreenSection() {
         })
         subtitleDialog.setSearchSubtitleListener(object : SubtitleDialog.SearchSubtitleListener {
             override fun openSearchSubtitleDialog() {
-                val searchSubtitleDialog = SearchSubtitleDialog(act)
+                val searchSubtitleDialog = SearchSubtitleDialog(dialogCtx)
                 searchSubtitleDialog.setSubtitleLoader(object : SearchSubtitleDialog.SubtitleLoader {
                     override fun loadSubtitle(subtitle: Subtitle) {
                         if (!isAdded) return

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.util.DisplayMetrics
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -16,6 +17,7 @@ import com.fbox.mobile.MobileSheets
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.base.findHostActivity
 import com.github.tvbox.osc.base.findScreenController
+import com.github.tvbox.osc.ui.activity.MainActivity
 import com.github.tvbox.osc.util.ScreenUtils
 import xyz.doikki.videoplayer.util.CutoutUtil
 
@@ -91,16 +93,24 @@ open class BaseDialog : ComponentDialog {
     }
 
     private fun bindScreen(context: Context) {
-        val screen = context.findScreenController() ?: return
+        val screen = context.findScreenController()
+        if (screen == null) {
+            context.findHostActivity()?.let { setOwnerActivity(it) }
+            return
+        }
         setOwnerActivity(screen.hostActivity)
         screen.lifecycle.addObserver(androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_DESTROY && isShowing) dismiss()
         })
     }
 
-    constructor(context: Context) : super(context, R.style.CustomDialogStyle) { bindScreen(context) }
+    constructor(context: Context) : super(wrapDialogContext(context), R.style.CustomDialogStyle) {
+        bindScreen(this.context)
+    }
 
-    constructor(context: Context, customDialogStyle: Int) : super(context, customDialogStyle) { bindScreen(context) }
+    constructor(context: Context, customDialogStyle: Int) : super(wrapDialogContext(context), customDialogStyle) {
+        bindScreen(this.context)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         CutoutUtil.adaptCutoutAboveAndroidP(this, true)
@@ -231,6 +241,18 @@ open class BaseDialog : ComponentDialog {
     }
 
     companion object {
+        private fun wrapDialogContext(context: Context): Context {
+            val screen = context.findScreenController()
+                ?: (context.findHostActivity() as? MainActivity)?.currentScreen
+            val base = screen ?: context
+            if (ScreenUtils.needsTvUiModeOverride(base)) {
+                return ContextThemeWrapper(base, 0).apply {
+                    applyOverrideConfiguration(ScreenUtils.createTvOverrideConfiguration(base.resources.configuration))
+                }
+            }
+            return base
+        }
+
         private val WIDE_TV_LAYOUTS = setOf(
             "dialog_episode",
             "dialog_api",

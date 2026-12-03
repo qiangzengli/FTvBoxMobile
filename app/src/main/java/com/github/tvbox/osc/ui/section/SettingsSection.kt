@@ -687,7 +687,9 @@ class SettingsSection : ScreenSection() {
         apiDialog?.let { return it }
         val dialog = ApiDialog(requireContext())
         apiDialog = dialog
-        EventBus.getDefault().register(dialog)
+        if (!EventBus.getDefault().isRegistered(dialog)) {
+            EventBus.getDefault().register(dialog)
+        }
         dialog.setOnListener(object : ApiDialog.OnListener {
             override fun onchange(api: String) {
                 val oldApi = Hawk.get(HawkConfig.API_URL, "")
@@ -702,7 +704,9 @@ class SettingsSection : ScreenSection() {
         })
         dialog.setOnDismissListener {
             mActivity?.hideSysBar()
-            EventBus.getDefault().unregister(dialog)
+            if (EventBus.getDefault().isRegistered(dialog)) {
+                EventBus.getDefault().unregister(dialog)
+            }
             if (apiDialog === dialog) apiDialog = null
         }
         dialog.show()

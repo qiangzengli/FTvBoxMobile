@@ -106,11 +106,8 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
         entryId = id
         attachBaseContext(host)
         val isTv = ScreenUtils.isTv(host)
-        if (isTv && (host.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) != Configuration.UI_MODE_TYPE_TELEVISION) {
-            applyOverrideConfiguration(Configuration().apply {
-                fontScale = 0f
-                uiMode = Configuration.UI_MODE_TYPE_TELEVISION
-            })
+        if (ScreenUtils.needsTvUiModeOverride(host, isTv)) {
+            applyOverrideConfiguration(ScreenUtils.createTvOverrideConfiguration(host.resources.configuration))
         }
         mContext = this
         intent = Intent().putExtras(arguments)

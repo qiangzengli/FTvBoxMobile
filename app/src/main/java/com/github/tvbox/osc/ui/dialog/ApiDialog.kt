@@ -21,6 +21,7 @@ import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.HistoryHelper
 import com.github.tvbox.osc.util.ScreenUtils
 import com.orhanobut.hawk.Hawk
+import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
 import java.util.ArrayList
@@ -202,6 +203,23 @@ class ApiDialog(context: Context) : BaseDialog(context) {
 
     fun setOnListener(listener: OnListener?) {
         this.listener = listener
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!EventBus.getDefault().isRegistered(this)) {
+            EventBus.getDefault().register(this)
+        }
+        if (ScreenUtils.isTv(context)) {
+            updateTvQrCode()
+        }
+    }
+
+    override fun onStop() {
+        if (EventBus.getDefault().isRegistered(this)) {
+            EventBus.getDefault().unregister(this)
+        }
+        super.onStop()
     }
 
     fun setLocalApi(api: String?, live: Boolean) {

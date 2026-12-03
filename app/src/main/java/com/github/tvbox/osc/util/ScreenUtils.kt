@@ -64,6 +64,23 @@ object ScreenUtils {
         )
     }
 
+    internal fun createTvOverrideConfiguration(source: Configuration): Configuration =
+        Configuration().apply {
+            fontScale = 0f
+            uiMode = (source.uiMode and Configuration.UI_MODE_NIGHT_MASK) or
+                Configuration.UI_MODE_TYPE_TELEVISION
+        }
+
+    internal fun needsTvUiModeOverride(context: Context, isTv: Boolean = isTv(context)): Boolean {
+        if (!isTv) return false
+        val uiMode = try {
+            context.resources?.configuration?.uiMode
+        } catch (_: Throwable) {
+            null
+        } ?: return false
+        return (uiMode and Configuration.UI_MODE_TYPE_MASK) != Configuration.UI_MODE_TYPE_TELEVISION
+    }
+
     internal fun detectTv(
         uiModeManagerType: Int?,
         configUiMode: Int,

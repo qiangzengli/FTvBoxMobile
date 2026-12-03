@@ -9,6 +9,7 @@ import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import com.chad.library.adapter.base.BaseQuickAdapter
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.api.DanmakuApi
@@ -34,6 +35,12 @@ class SearchDanmuDialog(context: Context) : BaseDialog(context) {
         }
         setContentView(R.layout.dialog_search_danmu)
         initView()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                DanmakuApi.cancel()
+                dismiss()
+            }
+        })
     }
 
     private fun initView() {
@@ -143,11 +150,6 @@ class SearchDanmuDialog(context: Context) : BaseDialog(context) {
             return
         }
         gridView.requestFocus()
-    }
-
-    override fun onBackPressed() {
-        DanmakuApi.cancel()
-        dismiss()
     }
 
     interface DanmuLoader {
