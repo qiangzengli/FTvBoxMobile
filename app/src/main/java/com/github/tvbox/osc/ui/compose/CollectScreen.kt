@@ -5,6 +5,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.appcompat.widget.AppCompatTextView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -157,7 +158,7 @@ class CollectLayoutBridge(context: Context) : FrameLayout(context) {
         visibility = View.GONE
     }
     var delTipState by mutableStateOf(false)
-    val tvDelTip: TextView = object : TextView(context) {
+    val tvDelTip: TextView = object : AppCompatTextView(context) {
         override fun setVisibility(visibility: Int) {
             super.setVisibility(visibility)
             delTipState = (visibility == View.VISIBLE)

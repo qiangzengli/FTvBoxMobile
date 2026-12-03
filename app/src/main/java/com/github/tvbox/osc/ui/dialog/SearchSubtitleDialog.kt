@@ -9,6 +9,7 @@ import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
@@ -48,6 +49,22 @@ class SearchSubtitleDialog(private val mContext: Context) : BaseDialog(mContext)
         setContentView(R.layout.dialog_search_subtitle)
         initView(mContext)
         initViewModel()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!isSearchPag) {
+                    isSearchPag = true
+                    loadingBar.visibility = View.GONE
+                    mGridView.visibility = View.VISIBLE
+                    searchAdapter.setNewData(zipSubtitles)
+                    searchAdapter.setEnableLoadMore(page < maxPage)
+                    if (ScreenUtils.isTv(context)) {
+                        mGridView.requestFocus()
+                    }
+                    return
+                }
+                dismiss()
+            }
+        })
     }
 
     protected fun initView(context: Context) {
@@ -190,17 +207,5 @@ class SearchSubtitleDialog(private val mContext: Context) : BaseDialog(mContext)
 
     interface SubtitleLoader {
         fun loadSubtitle(subtitle: Subtitle)
-    }
-
-    override fun onBackPressed() {
-        if (!isSearchPag) {
-            isSearchPag = true
-            loadingBar.visibility = View.GONE
-            mGridView.visibility = View.VISIBLE
-            searchAdapter.setNewData(zipSubtitles)
-            searchAdapter.setEnableLoadMore(page < maxPage)
-            return
-        }
-        dismiss()
     }
 }
