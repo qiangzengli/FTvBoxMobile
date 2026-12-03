@@ -42,6 +42,14 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+    applicationVariants.all { variant ->
+        if (variant.buildType.name == 'release') {
+            def buildDate = new Date().format('yyyyMMdd', TimeZone.getDefault())
+            variant.outputs.all { output ->
+                output.outputFileName = "FBox-${variant.versionName}-${buildDate}.apk"
+            }
+        }
+    }
     packaging {
         resources.excludes += ['META-INF/DEPENDENCIES', 'META-INF/beans.xml']
     }
