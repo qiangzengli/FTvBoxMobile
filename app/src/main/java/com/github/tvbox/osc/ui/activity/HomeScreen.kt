@@ -1,431 +1,409 @@
 package com.github.tvbox.osc.ui.activity
 
-import android.Manifest
-import android.animation.Animator
-import android.animation.AnimatorSet
-import android.animation.IntEvaluator
-import android.animation.ObjectAnimator
-import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.TypedValue
 import android.view.KeyEvent
-import android.view.View
-import android.view.ViewGroup
-import android.view.animation.AccelerateInterpolator
-import android.view.animation.AlphaAnimation
-import android.view.animation.Animation
-import android.view.animation.BounceInterpolator
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
-import androidx.annotation.NonNull
-import androidx.constraintlayout.widget.ConstraintLayout
-import androidx.lifecycle.Lifecycle
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.RecyclerView
-import androidx.recyclerview.widget.SimpleItemAnimator
-import androidx.viewpager.widget.ViewPager
-import com.fbox.mobile.MobileHomeScroll
-import com.fbox.mobile.MobileSheets
-import com.github.tvbox.osc.R
+import com.fbox.mobile.LocalVideos
+import com.fbox.mobile.auth.MobileConfigAuth
 import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.base.ScreenController
-import com.github.tvbox.osc.base.ScreenSection
 import com.github.tvbox.osc.bean.AbsSortXml
 import com.github.tvbox.osc.bean.Movie
 import com.github.tvbox.osc.bean.MovieSort
 import com.github.tvbox.osc.bean.SourceBean
+import com.github.tvbox.osc.cache.RoomDataManger
 import com.github.tvbox.osc.event.RefreshEvent
 import com.github.tvbox.osc.server.ControlManager
-import com.github.tvbox.osc.ui.adapter.HomePageAdapter
 import com.github.tvbox.osc.ui.adapter.SelectDialogAdapter
-import com.github.tvbox.osc.ui.adapter.SortAdapter
+import com.github.tvbox.osc.ui.compose.FBoxColors
+import com.github.tvbox.osc.ui.compose.FBoxFocusableSurface
+import com.github.tvbox.osc.ui.compose.FBoxPosterImage
+import com.github.tvbox.osc.ui.dialog.GridFilterDialog
 import com.github.tvbox.osc.ui.dialog.SelectDialog
 import com.github.tvbox.osc.ui.dialog.TipDialog
-import com.github.tvbox.osc.ui.section.CatalogSection
-import com.github.tvbox.osc.ui.section.HomeSection
-import com.github.tvbox.osc.ui.tv.widget.DefaultTransformer
-import com.github.tvbox.osc.ui.tv.widget.FixedSpeedScroller
-import com.github.tvbox.osc.ui.tv.widget.NoScrollViewPager
-import com.github.tvbox.osc.ui.tv.widget.ViewObj
 import com.github.tvbox.osc.util.AppManager
 import com.github.tvbox.osc.util.DefaultConfig
-import com.github.tvbox.osc.util.FastClickCheckUtil
-import com.github.tvbox.osc.util.FileUtils
 import com.github.tvbox.osc.util.HawkConfig
-import com.github.tvbox.osc.util.LOG
-import com.github.tvbox.osc.util.MD5
+import com.github.tvbox.osc.util.ImgUtil
 import com.github.tvbox.osc.util.ScreenUtils
+import com.github.tvbox.osc.util.UA
 import com.github.tvbox.osc.viewmodel.SourceViewModel
+import com.google.gson.Gson
+import com.google.gson.JsonObject
+import com.lzy.okgo.OkGo
+import com.lzy.okgo.callback.AbsCallback
+import com.lzy.okgo.model.Response
 import com.orhanobut.hawk.Hawk
-import com.owen.tvrecyclerview.widget.TvRecyclerView
-import com.owen.tvrecyclerview.widget.V7GridLayoutManager
-import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
-import me.jessyan.autosize.utils.AutoSizeUtils
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.ArrayList
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.Objects
 
 class HomeScreen : ScreenController() {
-    private var topLayout: LinearLayout? = null
-    private var contentLayout: LinearLayout? = null
-    private var mobileScroll: MobileHomeScroll? = null
 
-    fun bindMobileHomeActions(actions: View?) {
-        if (actions != null) {
-            mobileScroll?.bindActions(actions)
-        }
+    companion object {
+        private const val LONG_PRESS_THRESHOLD = 2000L
+        private const val REQUEST_LOCAL_VIDEO = 1001
+        private const val REQUEST_OPEN_DOCUMENT = 1002
     }
 
-    private var tvDate: TextView? = null
-    private var tvName: TextView? = null
-    private var mGridView: TvRecyclerView? = null
-    private var mViewPager: NoScrollViewPager? = null
+    private data class FolderSnapshot(
+        val sortId: String,
+        val sortFlag: String?,
+        val videos: List<Movie.Video>,
+        val page: Int,
+        val maxPage: Int,
+        val hasMore: Boolean
+    )
+
+    private class CatalogTabState {
+        val videos = mutableStateListOf<Movie.Video>()
+        var page by mutableIntStateOf(1)
+        var maxPage by mutableIntStateOf(1)
+        var isLoaded by mutableStateOf(false)
+        var isRequesting by mutableStateOf(false)
+        var isEmpty by mutableStateOf(false)
+        var hasMore by mutableStateOf(true)
+        var hasActionItems by mutableStateOf(false)
+        val folderStack = ArrayDeque<FolderSnapshot>()
+    }
+
     private var sourceViewModel: SourceViewModel? = null
-    private var sortAdapter: SortAdapter? = null
-    private var pageAdapter: HomePageAdapter? = null
-    private var currentView: View? = null
-    private val fragments: MutableList<ScreenSection> = ArrayList()
-    private var isDownOrUp = false
-    private var sortChange = false
-    private var currentSelected = 0
-    private var sortFocused = 0
-    @JvmField
-    var sortFocusView: View? = null
+    private val mHandler = Handler(Looper.getMainLooper())
+    private var mExitTime: Long = 0
+    private var eventBusRegistered = false
     private var loadingSourceKey: String? = null
     private var previousHomeName: String? = null
     private var previousHomeSource: SourceBean? = null
     private var homeSortLoading = false
-    private var refreshHomeRec = false
-    private val mHandler = Handler(Looper.getMainLooper())
-    private var mExitTime: Long = 0
-    private var eventBusRegistered = false
+    private var skipNextUpdate = false
+    private var dataInitOk = false
+    private var jarInitOk = false
+    private var searchSpiderWarmStarted = false
+    private var mConfigErrorDialog: TipDialog? = null
+    private var mSiteSwitchDialog: SelectDialog<SourceBean>? = null
+    private var mFilterDialog: GridFilterDialog? = null
+    private var menuKeyDownTime: Long = 0
+    private var activeListRequestKey: String? = null
+    private var homeSourceRec: List<Movie.Video>? = null
 
-    private val mRunnable: Runnable = object : Runnable {
-        @SuppressLint("SetTextI18n")
+    var useCacheConfig = false
+
+    // Compose states
+    private var sourceName by mutableStateOf("FBox")
+    private var sourceLoadingAnim by mutableStateOf(false)
+    private var initialLoading by mutableStateOf(true)
+    private var dateTimeText by mutableStateOf("")
+    private val sortTabs = mutableStateListOf<MovieSort.SortData>()
+    private var selectedTabIndex by mutableIntStateOf(0)
+    private var filterVersion by mutableIntStateOf(0)
+    private var homeLayoutVersion by mutableIntStateOf(0)
+    private var hotVodDeleteMode by mutableStateOf(false)
+    private val homeHotVods = mutableStateListOf<Movie.Video>()
+    private var homeRecBadge by mutableStateOf("")
+    private var homeRecStyle by mutableStateOf<ImgUtil.Style?>(null)
+    private val catalogStates = mutableStateMapOf<String, CatalogTabState>()
+
+    private val clockRunnable = object : Runnable {
         override fun run() {
-            val date = Date()
             val timeFormat = SimpleDateFormat("yyyy/MM/dd  E  HH:mm", Locale.CHINA)
-            tvDate?.text = timeFormat.format(date)
+            dateTimeText = timeFormat.format(Date())
             mHandler.postDelayed(this, 1000)
         }
     }
 
-    private val refreshTopInfoTextSizeRunnable = Runnable {
-        refreshTopInfoTextSize()
-    }
+    override fun getLayoutResID(): Int = 0
 
-    private val refreshTopLayoutRunnable = Runnable {
-        val top = topLayout
-        if (top == null || isActivityUnavailable() || currentSelected != 0 || topHide.toInt() != 0) {
-            return@Runnable
-        }
-        hideSysBar()
-        val params = top.layoutParams as ViewGroup.MarginLayoutParams
-        params.topMargin = if (isPhonePortrait()) 0 else AutoSizeUtils.mm2px(this@HomeScreen, 10.0f)
-        params.height = if (isPhonePortrait()) MobileSheets.dp(this@HomeScreen, 52f) else AutoSizeUtils.mm2px(this@HomeScreen, 50.0f)
-        top.layoutParams = params
-        top.alpha = 1.0f
-        refreshTopInfoTextSize()
-        top.requestLayout()
+    override fun composeContent(): @Composable () -> Unit = {
+        HomeScreenCompose()
     }
-
-    override fun getLayoutResID(): Int {
-        return R.layout.activity_home
-    }
-
-    override fun shouldRefreshAutoSize(): Boolean {
-        return true
-    }
-
-    var useCacheConfig = false
 
     override fun init() {
         EventBus.getDefault().register(this)
         eventBusRegistered = true
         ControlManager.get().startServer()
-        initView()
         initViewModel()
-        useCacheConfig = false
-        val intent = intent
-        if (intent != null && intent.extras != null) {
-            val bundle = intent.extras
-            useCacheConfig = bundle?.getBoolean("useCache", false) ?: false
-        }
+        useCacheConfig = intent?.extras?.getBoolean("useCache", false) ?: false
         initData()
     }
 
-    private fun initView() {
-        this.topLayout = findViewById(R.id.topLayout)
-        this.tvDate = findViewById(R.id.tvDate)
-        this.tvName = findViewById(R.id.tvName)
-        this.contentLayout = findViewById(R.id.contentLayout)
-        this.mGridView = findViewById(R.id.mGridView)
-        this.mViewPager = findViewById(R.id.mViewPager)
-        val grid = mGridView
-        val pager = mViewPager
-        val content = contentLayout
-        if (isPhonePortrait() && grid != null && pager != null && content != null) {
-            content.removeView(grid)
-            content.removeView(pager)
-            val scroll = MobileHomeScroll(this, grid, pager)
-            mobileScroll = scroll
-            content.addView(scroll, LinearLayout.LayoutParams(-1, -1))
-        }
-        val adapter = SortAdapter()
-        this.sortAdapter = adapter
-        val isTv = ScreenUtils.isTv(this)
-        mViewPager?.setSwipeEnabled(!isTv)
-        mViewPager?.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
-            override fun onPageSelected(position: Int) {
-                mobileScroll?.selectPage(position)
-                currentSelected = position
-                sortFocused = position
-                sortChange = false
-                sortAdapter?.setSelectedPosition(position)
-                mGridView?.smoothScrollToPosition(position)
-            }
-        })
-        mGridView?.layoutManager = V7LinearLayoutManager(this.mContext, 0, false)
-        val tabSpacing = if (isTv) AutoSizeUtils.mm2px(this, 10.0f) else AutoSizeUtils.dp2px(this.mContext, 10.0f)
-        mGridView?.setSpacingWithMargins(0, tabSpacing)
-        (mGridView?.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
-        mGridView?.adapter = adapter
-        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            override fun onChanged() {
-                mGridView?.post {
-                    val lm = mGridView?.layoutManager
-                    val firstChild = lm?.findViewByPosition(0)
-                    if (firstChild != null) {
-                        mGridView?.setSelectedPosition(0)
-                        firstChild.requestFocus()
-                    }
-                }
-            }
-        })
-        mGridView?.setOnItemListener(object : TvRecyclerView.OnItemListener {
-            override fun onItemPreSelected(tvRecyclerView: TvRecyclerView, view: View?, position: Int) {
-                if (isPhonePortrait()) return
-                if (view != null && !this@HomeScreen.isDownOrUp) {
-                    val p = position
-                    mHandler.postDelayed({
-                        val textView = view.findViewById<TextView>(R.id.tvTitle) ?: return@postDelayed
-                        textView.paint.isFakeBoldText = false
-                        if (sortFocused == p) {
-                            view.animate().scaleX(1.1f).scaleY(1.1f).setInterpolator(BounceInterpolator()).setDuration(300).start()
-                            textView.setTextColor(resources.getColor(R.color.color_FFFFFF))
-                        } else {
-                            view.animate().scaleX(1.0f).scaleY(1.0f).setDuration(300).start()
-                            textView.setTextColor(resources.getColor(R.color.color_BBFFFFFF))
-                            view.findViewById<View>(R.id.tvFilter)?.visibility = View.GONE
-                            view.findViewById<View>(R.id.tvFilterColor)?.visibility = View.GONE
-                        }
-                        textView.invalidate()
-                    }, 10)
-                }
-            }
-
-            override fun onItemSelected(tvRecyclerView: TvRecyclerView, view: View?, position: Int) {
-                if (isPhonePortrait()) return
-                if (view != null) {
-                    this@HomeScreen.currentView = view
-                    this@HomeScreen.isDownOrUp = false
-                    this@HomeScreen.sortChange = true
-                    view.animate().scaleX(1.1f).scaleY(1.1f).setInterpolator(BounceInterpolator()).setDuration(300).start()
-                    val textView = view.findViewById<TextView>(R.id.tvTitle)
-                    if (textView != null) {
-                        textView.paint.isFakeBoldText = true
-                        textView.setTextColor(resources.getColor(R.color.color_FFFFFF))
-                        textView.invalidate()
-                    }
-                    val sortData = sortAdapter?.getItem(position)
-                    if (sortData != null && sortData.filters.isNotEmpty()) {
-                        showFilterIcon(sortData.filterSelectCount())
-                    }
-                    this@HomeScreen.sortFocusView = view
-                    this@HomeScreen.sortFocused = position
-                    mHandler.removeCallbacks(mDataRunnable)
-                    mHandler.postDelayed(mDataRunnable, 200)
-                }
-            }
-
-            override fun onItemClick(parent: TvRecyclerView, itemView: View?, position: Int) {
-                if (itemView != null && currentSelected != position) {
-                    sortFocused = position
-                    sortChange = true
-                    mHandler.removeCallbacks(mDataRunnable)
-                    mDataRunnable.run()
-                    return
-                }
-                if (itemView != null && currentSelected == position) {
-                    val baseLazyFragment = fragments.getOrNull(currentSelected)
-                    val sData = sortAdapter?.getItem(position)
-                    if (baseLazyFragment is CatalogSection && sData != null && sData.filters.isNotEmpty()) {
-                        baseLazyFragment.showFilter()
-                    } else if (baseLazyFragment is HomeSection) {
-                        showSiteSwitch()
-                    }
-                }
-            }
-        })
-
-        mGridView?.setOnInBorderKeyEventListener { direction, _ ->
-            if (direction == View.FOCUS_UP) {
-                val baseLazyFragment = fragments.getOrNull(sortFocused)
-                if (baseLazyFragment is HomeSection) {
-                    refreshHomeSort()
-                    return@setOnInBorderKeyEventListener true
-                }
-                if (baseLazyFragment is CatalogSection) {
-                    baseLazyFragment.forceRefresh()
-                    return@setOnInBorderKeyEventListener true
-                }
-            }
-            if (direction != View.FOCUS_DOWN) {
-                return@setOnInBorderKeyEventListener false
-            }
-            val baseLazyFragment = fragments.getOrNull(sortFocused)
-            if (baseLazyFragment !is CatalogSection) {
-                return@setOnInBorderKeyEventListener false
-            }
-            !baseLazyFragment.isLoad()
-        }
-        tvName?.setOnClickListener { v ->
-            FastClickCheckUtil.check(v)
-            if ((isPhonePortrait() || ScreenUtils.isTv(this)) && dataInitOk && jarInitOk) {
-                showSiteSwitch()
-                return@setOnClickListener
-            }
-            if (dataInitOk && jarInitOk) {
-                val jar = ApiConfig.get().getHomeSourceBean()?.getJar() ?: ""
-                val spider = ApiConfig.get().getSpider() ?: ""
-                val jarUrl = if (jar.isNotEmpty()) jar else spider
-                val jarSource = jarUrl.split(";md5;".toRegex()).toTypedArray()[0]
-                val cspCacheDir = File(FileUtils.getFilePath() + "/csp/" + MD5.string2MD5(jarSource) + ".jar")
-                val jarCacheDir = File(FileUtils.getCachePath() + "/jar/" + MD5.string2MD5(jarSource) + ".jar")
-                val jarFullCacheDir = File(FileUtils.getCachePath() + "/jar/" + MD5.string2MD5(jarUrl) + ".jar")
-                Toast.makeText(mContext, "缓存已清除", Toast.LENGTH_LONG).show()
-                Thread {
-                    try {
-                        FileUtils.deleteFile(cspCacheDir)
-                        FileUtils.deleteFile(jarCacheDir)
-                        FileUtils.deleteFile(jarFullCacheDir)
-                        FileUtils.clearSpiderCacheFiles()
-                        ApiConfig.get().clearSpiderCache()
-                        refreshHome()
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
-                }.start()
-            } else {
-                jumpActivity(SettingsScreen::class.java)
-            }
-        }
-        tvName?.setOnLongClickListener {
-            jumpActivity(SettingsScreen::class.java)
-            true
-        }
-        contentLayout?.let { setLoadSir(it) }
-    }
-
-    private var skipNextUpdate = false
-    private var pendingHomeSort: (() -> Unit)? = null
-
     private fun initViewModel() {
-        sourceViewModel = ViewModelProvider(this).get(SourceViewModel::class.java)
-        sourceViewModel?.sortResult?.observe(this, Observer { absXml ->
+        val vm = ViewModelProvider(this).get(SourceViewModel::class.java)
+        sourceViewModel = vm
+        vm.sortResult.observe(this, Observer { absXml ->
             if (skipNextUpdate) {
                 skipNextUpdate = false
                 return@Observer
             }
-            if (!homeSortLoading && loadingSourceKey == null) {
+            if (!homeSortLoading && loadingSourceKey == null && !initialLoading) {
                 return@Observer
             }
             if (absXml != null && absXml.sourceKey != null && loadingSourceKey != null && loadingSourceKey != absXml.sourceKey) {
                 return@Observer
             }
-            pendingHomeSort = { renderHomeSort(absXml) }
-            renderPendingHomeSort()
+            renderHomeSort(absXml)
         })
-    }
-
-    private fun renderPendingHomeSort() {
-        // The pager keeps the layouts selected when its pages are inflated.
-        if (lifecycle.currentState != Lifecycle.State.RESUMED) return
-        if (!isPhonePortrait() && !ScreenUtils.isTv(this)) return
-        val render = pendingHomeSort ?: return
-        pendingHomeSort = null
-        render()
+        vm.listResult.observe(this, Observer { absXml ->
+            val reqKey = activeListRequestKey ?: return@Observer
+            val state = catalogStates[reqKey] ?: return@Observer
+            state.isRequesting = false
+            val movie = absXml?.movie
+            val videoList = movie?.videoList
+            if (absXml != null && movie != null && videoList != null && videoList.isNotEmpty()) {
+                if (state.page == 1) {
+                    state.isLoaded = true
+                    state.isEmpty = false
+                    state.hasActionItems = videoList.any { it.action != null }
+                    state.videos.clear()
+                    state.videos.addAll(videoList)
+                } else {
+                    state.hasActionItems = state.hasActionItems || videoList.any { it.action != null }
+                    state.videos.addAll(videoList)
+                }
+                state.page++
+                state.maxPage = movie.pagecount
+                state.hasMore = !(state.maxPage > 0 && state.page > state.maxPage)
+            } else {
+                if (state.page == 1) {
+                    state.hasActionItems = false
+                    state.isEmpty = true
+                    state.videos.clear()
+                }
+                state.hasMore = false
+            }
+        })
+        vm.actionResult.observe(this, Observer { jsonObject ->
+            if (jsonObject == null) return@Observer
+            MobileConfigAuth.handleActionResult(this@HomeScreen, jsonObject, {
+                if (selectedTabIndex == 0) {
+                    EventBus.getDefault().post(RefreshEvent(RefreshEvent.TYPE_CONFIG_AUTH_CHANGED))
+                } else {
+                    forceRefreshCurrentCatalog()
+                }
+            }, refreshOnPlainMsg = selectedTabIndex != 0)
+        })
     }
 
     private fun renderHomeSort(absXml: AbsSortXml?) {
         val home = ApiConfig.get().getHomeSourceBean()
-        showSuccess()
-        clearHomePages()
-        val homeKey = home?.key ?: ""
-        val sortList = absXml?.classes?.sortList ?: ArrayList()
-        updateSortData(DefaultConfig.adjustSort(homeKey, sortList, true))
-        initViewPager(absXml)
-        updateHomeRec(absXml)
-        if (home != null && !home.name.isNullOrEmpty()) {
-            tvName?.text = home.name
-        }
-        tvName?.clearAnimation()
+        initialLoading = false
+        sourceLoadingAnim = false
         homeSortLoading = false
         loadingSourceKey = null
         previousHomeName = null
         previousHomeSource = null
+
+        val homeKey = home?.key ?: ""
+        val rawSortList = absXml?.classes?.sortList ?: ArrayList()
+        val adjusted = DefaultConfig.adjustSort(homeKey, rawSortList, true)
+        sortTabs.clear()
+        sortTabs.addAll(adjusted)
+        catalogStates.clear()
+        selectedTabIndex = 0
+        activeListRequestKey = null
+
+        if (home != null && !home.name.isNullOrEmpty()) {
+            sourceName = home.name
+        }
+        homeSourceRec = absXml?.videoList
+        loadHomeRecommendations()
     }
 
-    private var dataInitOk = false
-    private var jarInitOk = false
-    private var searchSpiderWarmStarted = false
-    private var mConfigErrorDialog: TipDialog? = null
+    private fun loadHomeRecommendations() {
+        val recMode = Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC)
+        if (recMode == 1 && !homeSourceRec.isNullOrEmpty()) {
+            homeRecStyle = ImgUtil.initStyle()
+            homeRecBadge = "站点推荐"
+            homeHotVods.clear()
+            homeHotVods.addAll(homeSourceRec!!)
+            return
+        }
+        homeRecStyle = null
+        if (recMode == 2) {
+            homeRecBadge = ""
+            loadHistoryRecommendations()
+            return
+        }
+        homeRecBadge = "豆瓣热播"
+        loadDoubanRecommendations()
+    }
+
+    private fun loadHistoryRecommendations() {
+        val allVodRecord = RoomDataManger.getAllVodRecord(20)
+        val vodList = ArrayList<Movie.Video>()
+        for (vodInfo in allVodRecord) {
+            val vod = Movie.Video().apply {
+                id = vodInfo.id
+                sourceKey = vodInfo.sourceKey
+                name = vodInfo.name
+                pic = vodInfo.pic
+                if (!vodInfo.playNote.isNullOrEmpty()) {
+                    note = "上次看到" + vodInfo.playNote
+                }
+            }
+            vodList.add(vod)
+        }
+        homeHotVods.clear()
+        homeHotVods.addAll(vodList)
+    }
+
+    private fun loadDoubanRecommendations() {
+        try {
+            val cal = Calendar.getInstance()
+            val year = cal.get(Calendar.YEAR)
+            val month = cal.get(Calendar.MONTH) + 1
+            val day = cal.get(Calendar.DATE)
+            val today = String.format("%d%d%d", year, month, day)
+            val requestDay = Hawk.get("home_hot_day", "")
+            if (requestDay == today) {
+                val json = Hawk.get("home_hot", "")
+                if (json.isNotEmpty()) {
+                    val hotMovies = parseDoubanHots(json)
+                    if (hotMovies.isNotEmpty()) {
+                        homeHotVods.clear()
+                        homeHotVods.addAll(hotMovies)
+                        return
+                    }
+                }
+            }
+            val doubanUrl =
+                "https://movie.douban.com/j/new_search_subjects?sort=U&range=0,10&tags=&playable=1&start=0&year_range=$year,$year"
+            OkGo.get<String>(doubanUrl)
+                .headers("User-Agent", UA.randomOne())
+                .execute(object : AbsCallback<String>() {
+                    override fun onSuccess(response: Response<String>) {
+                        val netJson = response.body() ?: return
+                        Hawk.put("home_hot_day", today)
+                        Hawk.put("home_hot", netJson)
+                        runOnUiThread {
+                            if (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) != 2) {
+                                homeHotVods.clear()
+                                homeHotVods.addAll(parseDoubanHots(netJson))
+                            }
+                        }
+                    }
+
+                    override fun convertResponse(response: okhttp3.Response): String {
+                        return response.body()?.string() ?: ""
+                    }
+                })
+        } catch (th: Throwable) {
+            th.printStackTrace()
+        }
+    }
+
+    private fun parseDoubanHots(json: String): ArrayList<Movie.Video> {
+        val result = ArrayList<Movie.Video>()
+        try {
+            val infoJson = Gson().fromJson(json, JsonObject::class.java)
+            val array = infoJson.getAsJsonArray("data") ?: return result
+            val limit = Math.min(array.size(), 25)
+            for (i in 0 until limit) {
+                val obj = array.get(i).asJsonObject
+                val vod = Movie.Video().apply {
+                    name = obj.get("title").asString
+                    note = obj.get("rate").asString
+                    if (!note.isNullOrEmpty()) note += " 分"
+                    pic = obj.get("cover").asString + "@User-Agent=" + UA.randomOne() + "@Referer=https://www.douban.com/"
+                }
+                result.add(vod)
+            }
+        } catch (_: Throwable) {
+        }
+        return result
+    }
 
     private fun initData() {
         if (dataInitOk && jarInitOk) {
             loadHomeSort(false)
-            if (hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-                LOG.e("有")
-            } else {
-                LOG.e("无")
-            }
             if (!useCacheConfig && Hawk.get(HawkConfig.DEFAULT_LOAD_LIVE, false)) {
                 jumpActivity(LiveScreen::class.java)
             }
             if (!useCacheConfig) warmSearchSpidersOnce()
             return
         }
-        tvNameAnimation()
-        showLoading()
+        sourceLoadingAnim = true
+        initialLoading = true
         if (dataInitOk && !jarInitOk) {
             val spider = ApiConfig.get().getSpider() ?: ""
             if (spider.isNotEmpty()) {
                 ApiConfig.get().loadJar(useCacheConfig, spider, object : ApiConfig.LoadConfigCallback {
                     override fun success() {
                         jarInitOk = true
-                        mHandler.postDelayed({
-                            initData()
-                        }, 50)
+                        mHandler.postDelayed({ initData() }, 50)
                     }
 
                     override fun notice(msg: String) {
-                        mHandler.post {
-                            Toast.makeText(this@HomeScreen, msg, Toast.LENGTH_SHORT).show()
-                        }
+                        mHandler.post { Toast.makeText(this@HomeScreen, msg, Toast.LENGTH_SHORT).show() }
                     }
 
                     override fun error(msg: String) {
@@ -442,20 +420,14 @@ class HomeScreen : ScreenController() {
         }
         ApiConfig.get().loadConfig(useCacheConfig, object : ApiConfig.LoadConfigCallback {
             override fun notice(msg: String) {
-                mHandler.post {
-                    Toast.makeText(this@HomeScreen, msg, Toast.LENGTH_SHORT).show()
-                }
+                mHandler.post { Toast.makeText(this@HomeScreen, msg, Toast.LENGTH_SHORT).show() }
             }
 
             override fun success() {
                 dataInitOk = true
                 val spider = ApiConfig.get().getSpider() ?: ""
-                if (spider.isEmpty()) {
-                    jarInitOk = true
-                }
-                mHandler.postDelayed({
-                    initData()
-                }, 50)
+                if (spider.isEmpty()) jarInitOk = true
+                mHandler.postDelayed({ initData() }, 50)
             }
 
             override fun error(msg: String) {
@@ -468,9 +440,7 @@ class HomeScreen : ScreenController() {
                     return
                 }
                 mHandler.post {
-                    if (isActivityUnavailable()) {
-                        return@post
-                    }
+                    if (isActivityUnavailable()) return@post
                     if (mConfigErrorDialog == null) {
                         mConfigErrorDialog = TipDialog(this@HomeScreen, msg, "重试", "取消", object : TipDialog.OnListener {
                             override fun left() {
@@ -514,155 +484,295 @@ class HomeScreen : ScreenController() {
     }
 
     private fun loadHomeSort(keepCurrentContent: Boolean) {
-        pendingHomeSort = null
         val home = ApiConfig.get().getHomeSourceBean()
         homeSortLoading = keepCurrentContent
         if (keepCurrentContent && home != null && !home.name.isNullOrEmpty()) {
-            previousHomeName = tvName?.text?.toString()
-            tvName?.text = home.name
+            previousHomeName = sourceName
+            sourceName = home.name
         }
-        tvNameAnimation()
+        sourceLoadingAnim = true
         if (home == null) {
             loadingSourceKey = null
-            if (!keepCurrentContent) showLoading()
+            if (!keepCurrentContent) initialLoading = true
             sourceViewModel?.getSort(null)
             return
         }
         loadingSourceKey = home.key
-        if (!keepCurrentContent) {
-            showLoading()
-        }
+        if (!keepCurrentContent) initialLoading = true
         sourceViewModel?.getSort(loadingSourceKey)
     }
 
-    private fun initViewPager(absXml: AbsSortXml?) {
-        val dataList = sortAdapter?.data
-        if (dataList != null && dataList.isNotEmpty()) {
-            for (data in dataList) {
-                if (data.id == "my0") {
-                    val vList = absXml?.videoList
-                    if (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 1 && !vList.isNullOrEmpty()) {
-                        fragments.add(HomeSection.newInstance(vList))
-                    } else {
-                        fragments.add(HomeSection.newInstance(null))
-                    }
-                } else {
-                    fragments.add(CatalogSection.newInstance(data))
-                }
-            }
-            val pAdapter = HomePageAdapter(fragments)
-            pageAdapter = pAdapter
-            try {
-                val field = ViewPager::class.java.getDeclaredField("mScroller")
-                field.isAccessible = true
-                val scroller = FixedSpeedScroller(mContext, AccelerateInterpolator())
-                field.set(mViewPager, scroller)
-                scroller.setmDuration(300)
-            } catch (e: Exception) {
-            }
-            mViewPager?.setPageTransformer(true, DefaultTransformer())
-            mViewPager?.adapter = pAdapter
-            mViewPager?.setCurrentItem(currentSelected, false)
-            sortAdapter?.setSelectedPosition(currentSelected)
-        }
-    }
+    private fun catalogKey(sortData: MovieSort.SortData, index: Int): String =
+        "${sortData.id ?: ""}_$index"
 
-    private fun clearHomePages() {
-        mobileScroll?.selectPage(0)
-        mHandler.removeCallbacks(mDataRunnable)
-        currentSelected = 0
-        sortFocused = 0
-        sortChange = false
-        sortFocusView = null
-        currentView = null
-        if (pageAdapter != null) {
-            mViewPager?.adapter = null
-            pageAdapter?.removeAll()
-            pageAdapter = null
-        } else if (fragments.isNotEmpty()) {
-            fragments.clear()
-        }
-    }
-
-    private fun updateSortData(newSortData: List<MovieSort.SortData>?) {
-        val newData = newSortData ?: ArrayList()
-        val oldSortData = sortAdapter?.data ?: ArrayList()
-        if (oldSortData.isEmpty()
-            || newData.isEmpty()
-            || oldSortData[0] == null
-            || newData[0] == null
-            || "my0" != oldSortData[0].id
-            || "my0" != newData[0].id
-        ) {
-            sortAdapter?.setNewData(newData)
+    private fun selectTab(index: Int) {
+        val sort = sortTabs.getOrNull(index) ?: return
+        if (index == selectedTabIndex) {
+            if (index == 0) {
+                showSiteSwitch()
+            } else if (!sort.filters.isNullOrEmpty()) {
+                showCatalogFilter(sort)
+            } else {
+                forceRefreshCurrentCatalog()
+            }
             return
         }
-        val oldTailCount = oldSortData.size - 1
-        if (oldTailCount > 0) {
-            oldSortData.subList(1, oldSortData.size).clear()
-            sortAdapter?.notifyItemRangeRemoved(1, oldTailCount)
-        }
-        if (newData.size > 1) {
-            oldSortData.addAll(newData.subList(1, newData.size))
-            sortAdapter?.notifyItemRangeInserted(1, newData.size - 1)
-        }
-        if (ScreenUtils.isTv(this)) {
-            mGridView?.post { focusCurrentSortTab() }
+        selectedTabIndex = index
+        if (index > 0) {
+            ensureCatalogLoaded(sort, index)
         }
     }
 
-    @SuppressLint("NotifyDataSetChanged", "MissingSuperCall")
+    private fun ensureCatalogLoaded(sort: MovieSort.SortData, index: Int) {
+        val key = catalogKey(sort, index)
+        val state = catalogStates.getOrPut(key) { CatalogTabState() }
+        if (!state.isRequesting && state.folderStack.isEmpty() && (!state.isLoaded || state.hasActionItems)) {
+            loadCatalogPage(sort, key, reset = true)
+        }
+    }
+
+    private fun forceRefreshCurrentCatalog() {
+        if (selectedTabIndex <= 0) return
+        val sort = sortTabs.getOrNull(selectedTabIndex) ?: return
+        val key = catalogKey(sort, selectedTabIndex)
+        loadCatalogPage(sort, key, reset = true)
+    }
+
+    private fun loadCatalogPage(sort: MovieSort.SortData, key: String, reset: Boolean) {
+        val state = catalogStates.getOrPut(key) { CatalogTabState() }
+        if (state.isRequesting) return
+        if (reset) {
+            state.page = 1
+            state.maxPage = 1
+            state.hasMore = true
+            state.isEmpty = false
+            state.isLoaded = false
+            state.hasActionItems = false
+            state.videos.clear()
+        }
+        if (!state.hasMore && !reset) return
+        state.isRequesting = true
+        activeListRequestKey = key
+        sourceViewModel?.getList(sort, state.page)
+    }
+
+    private fun showCatalogFilter(sort: MovieSort.SortData) {
+        val filters = sort.filters
+        if (filters.isNullOrEmpty()) return
+        mFilterDialog?.dismiss()
+        val dialog = GridFilterDialog(this)
+        dialog.setData(sort)
+        dialog.setOnChanged(object : GridFilterDialog.Callback {
+            override fun change() {
+                filterVersion++
+                forceRefreshCurrentCatalog()
+            }
+        })
+        mFilterDialog = dialog
+        dialog.show()
+    }
+
+    private fun onHomeVodClick(vod: Movie.Video) {
+        if (ApiConfig.get().getSourceBeanList().isEmpty()) return
+        val vid = vod.id
+        val vaction = vod.action
+        val recMode = Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC)
+        if (recMode == 1 && homeSourceRec != null && vaction != null) {
+            if (MobileConfigAuth.handle(this, vod, {
+                    EventBus.getDefault().post(RefreshEvent(RefreshEvent.TYPE_CONFIG_AUTH_CHANGED))
+                }, {
+                    sourceViewModel?.action(vod.sourceKey ?: "", vaction)
+                })) return
+            sourceViewModel?.action(vod.sourceKey ?: "", vaction)
+            return
+        }
+        if (!vid.isNullOrEmpty() && recMode == 2 && hotVodDeleteMode) {
+            homeHotVods.remove(vod)
+            val vodInfo = RoomDataManger.getVodInfo(vod.sourceKey, vid)
+            if (vodInfo != null) {
+                RoomDataManger.deleteVodRecord(vod.sourceKey, vodInfo)
+            }
+            Toast.makeText(mContext, "已删除当前记录", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (vid != null && vid.startsWith("msearch:")) {
+            jumpSearch(vod.name ?: "")
+            return
+        }
+        val bundle = Bundle().apply {
+            putString("id", vid)
+            putString("sourceKey", vod.sourceKey)
+            putString("title", vod.name)
+            putString("picture", vod.pic)
+        }
+        jumpActivity(DetailScreen::class.java, bundle)
+    }
+
+    private fun onHomeVodLongClick(vod: Movie.Video) {
+        if (ApiConfig.get().getSourceBeanList().isEmpty()) return
+        val vid = vod.id
+        val recMode = Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC)
+        if (vid != null && vid.startsWith("msearch:")) {
+            val bundle = Bundle().apply {
+                putString("id", vid)
+                putString("sourceKey", vod.sourceKey)
+                putString("title", vod.name)
+                putString("picture", vod.pic)
+            }
+            jumpActivity(DetailScreen::class.java, bundle)
+        } else if (!vid.isNullOrEmpty() && recMode == 2) {
+            hotVodDeleteMode = !hotVodDeleteMode
+            HawkConfig.hotVodDelete = hotVodDeleteMode
+        } else {
+            val bundle = Bundle().apply { putString("title", vod.name) }
+            jumpActivity(FastSearchScreen::class.java, bundle)
+        }
+    }
+
+    private fun onCatalogVodClick(sort: MovieSort.SortData, key: String, video: Movie.Video) {
+        val vid = video.id
+        val skey = video.sourceKey ?: ""
+        val vaction = video.action
+        if (vaction != null) {
+            if (MobileConfigAuth.handle(this, video, { forceRefreshCurrentCatalog() }, {
+                    sourceViewModel?.action(skey, vaction)
+                })) return
+            sourceViewModel?.action(skey, vaction)
+            return
+        }
+        if (video.tag == "folder" || video.tag == "cover") {
+            val state = catalogStates[key] ?: return
+            state.folderStack.addLast(
+                FolderSnapshot(
+                    sortId = sort.id ?: "",
+                    sortFlag = sort.flag,
+                    videos = ArrayList(state.videos),
+                    page = state.page,
+                    maxPage = state.maxPage,
+                    hasMore = state.hasMore
+                )
+            )
+            sort.id = vid ?: ""
+            sort.flag = if (video.tag == "folder") "1" else "2"
+            loadCatalogPage(sort, key, reset = true)
+            return
+        }
+        val bundle = Bundle().apply {
+            putString("id", vid)
+            putString("sourceKey", skey)
+            putString("title", video.name)
+        }
+        if (vid != null && vid.startsWith("msearch:")) {
+            val flag = sort.flag
+            val enableFast = flag == null || flag.length < 2 || flag[1] == '1'
+            if (Hawk.get(HawkConfig.FAST_SEARCH_MODE, true) && enableFast) {
+                jumpActivity(FastSearchScreen::class.java, bundle)
+            } else {
+                jumpActivity(SearchScreen::class.java, bundle)
+            }
+        } else {
+            bundle.putString("picture", video.pic)
+            jumpActivity(DetailScreen::class.java, bundle)
+        }
+    }
+
+    private fun onCatalogVodLongClick(video: Movie.Video) {
+        val vid = video.id
+        val bundle = Bundle().apply {
+            putString("id", vid)
+            putString("sourceKey", video.sourceKey)
+            putString("title", video.name)
+        }
+        if (vid != null && vid.startsWith("msearch:")) {
+            bundle.putString("picture", video.pic)
+            jumpActivity(DetailScreen::class.java, bundle)
+        } else {
+            jumpActivity(FastSearchScreen::class.java, bundle)
+        }
+    }
+
+    private fun jumpSearch(title: String) {
+        val target = if (Hawk.get(HawkConfig.FAST_SEARCH_MODE, true)) {
+            FastSearchScreen::class.java
+        } else {
+            SearchScreen::class.java
+        }
+        val bundle = Bundle().apply { putString("title", title) }
+        jumpActivity(target, bundle)
+    }
+
+    private fun openLocalVideo() {
+        if (ScreenUtils.isTv(this)) {
+            val intent = Intent(this, LocalFileScreen::class.java)
+                .putExtra(LocalFileScreen.EXTRA_VIDEO, true)
+            startActivityForResult(intent, REQUEST_LOCAL_VIDEO)
+        } else {
+            try {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "video/*"
+                }
+                startActivityForResult(intent, REQUEST_OPEN_DOCUMENT)
+            } catch (_: ActivityNotFoundException) {
+                val intent = Intent(this, LocalFileScreen::class.java)
+                    .putExtra(LocalFileScreen.EXTRA_VIDEO, true)
+                startActivityForResult(intent, REQUEST_LOCAL_VIDEO)
+            }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != Activity.RESULT_OK) return
+        val uri = data?.data ?: return
+        if (requestCode == REQUEST_OPEN_DOCUMENT) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) {
+            }
+            startActivity(LocalVideos.intent(this, uri))
+        } else if (requestCode == REQUEST_LOCAL_VIDEO) {
+            startActivity(LocalVideos.intent(this, uri))
+        }
+    }
+
     override fun onBackPressed() {
         if (homeSortLoading) {
             cancelHomeSortLoading()
             return
         }
-        if (isLoading()) {
+        if (initialLoading) {
             refreshEmpty()
             return
         }
-        if (HawkConfig.hotVodDelete) {
+        if (hotVodDeleteMode) {
+            hotVodDeleteMode = false
             HawkConfig.hotVodDelete = false
-            HomeSection.homeHotVodAdapter?.notifyDataSetChanged()
             return
         }
-
-        if (this.fragments.isEmpty() || this.sortFocused >= this.fragments.size || this.sortFocused < 0) {
-            doExit()
+        if (selectedTabIndex > 0) {
+            val sort = sortTabs.getOrNull(selectedTabIndex)
+            if (sort != null) {
+                val key = catalogKey(sort, selectedTabIndex)
+                val state = catalogStates[key]
+                if (state != null && state.folderStack.isNotEmpty()) {
+                    val prev = state.folderStack.removeLast()
+                    sort.id = prev.sortId
+                    sort.flag = prev.sortFlag
+                    state.isRequesting = false
+                    state.isEmpty = prev.videos.isEmpty()
+                    state.page = prev.page
+                    state.maxPage = prev.maxPage
+                    state.hasMore = prev.hasMore
+                    state.videos.clear()
+                    state.videos.addAll(prev.videos)
+                    return
+                }
+            }
+            selectedTabIndex = 0
             return
         }
-
-        val baseLazyFragment = this.fragments[this.sortFocused]
-        if (baseLazyFragment is CatalogSection) {
-            if (baseLazyFragment.restoreView()) {
-                return
-            }
-            val focusView = this.sortFocusView
-            if (focusView != null && !focusView.isFocused) {
-                focusView.requestFocus()
-            } else if (this.sortFocused != 0) {
-                this.mGridView?.setSelection(0)
-            } else {
-                doExit()
-            }
-        } else if (baseLazyFragment is HomeSection && HomeSection.tvHotList?.canScrollVertically(-1) == true) {
-            HomeSection.tvHotList?.scrollToPosition(0)
-            mobileScroll?.expand()
-            this.mGridView?.setSelection(0)
-            if (ScreenUtils.isTv(this)) focusCurrentSortTab()
-        } else {
-            doExit()
-        }
-    }
-
-    fun focusCurrentSortTab(): Boolean {
-        val grid = mGridView ?: return false
-        val target = grid.layoutManager?.findViewByPosition(currentSelected) ?: sortFocusView
-        if (target != null && target.isAttachedToWindow) {
-            grid.setSelection(currentSelected)
-            return target.requestFocus()
-        }
-        return grid.requestFocus()
+        doExit()
     }
 
     private fun doExit() {
@@ -671,7 +781,6 @@ class HomeScreen : ScreenController() {
             unregisterEventBus()
             ControlManager.get().stopServer()
             finish()
-            // MainActivity finishes through the navigation host.
         } else {
             mExitTime = System.currentTimeMillis()
             Toast.makeText(mContext, "再按一次返回键退出应用", Toast.LENGTH_SHORT).show()
@@ -680,109 +789,45 @@ class HomeScreen : ScreenController() {
 
     override fun onResume() {
         super.onResume()
-        renderPendingHomeSort()
-        refreshTopInfoTextSize()
-        mHandler.removeCallbacks(refreshTopInfoTextSizeRunnable)
-        mHandler.postDelayed(refreshTopInfoTextSizeRunnable, 350)
-        mHandler.removeCallbacks(refreshTopLayoutRunnable)
-        mHandler.postDelayed(refreshTopLayoutRunnable, 450)
-        mHandler.post(mRunnable)
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        renderPendingHomeSort()
+        mHandler.post(clockRunnable)
+        if (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 2 && sortTabs.isNotEmpty()) {
+            loadHistoryRecommendations()
+        }
     }
 
     override fun onPause() {
         super.onPause()
-        mHandler.removeCallbacks(refreshTopInfoTextSizeRunnable)
-        mHandler.removeCallbacks(refreshTopLayoutRunnable)
-        mHandler.removeCallbacks(mRunnable)
-    }
-
-    private fun refreshTopInfoTextSize() {
-        if (tvName == null || tvDate == null) {
-            return
-        }
-        if (isPhonePortrait()) {
-            tvName?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-            tvDate?.visibility = View.GONE
-            return
-        }
-        tvDate?.visibility = View.VISIBLE
-        tvName?.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.ts_30))
-        tvDate?.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.ts_26))
+        mHandler.removeCallbacks(clockRunnable)
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     fun refresh(event: RefreshEvent) {
-        if (event.type == RefreshEvent.TYPE_PUSH_URL) {
-            if (ApiConfig.get().getSource("push_agent") != null) {
-                val newIntent = com.github.tvbox.osc.ui.activity.ScreenIntents.create(mContext, DetailScreen::class.java).apply {
-                    putExtra("id", event.obj as? String)
-                    putExtra("sourceKey", "push_agent")
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        when (event.type) {
+            RefreshEvent.TYPE_PUSH_URL -> {
+                if (ApiConfig.get().getSource("push_agent") != null) {
+                    val newIntent = ScreenIntents.create(mContext, DetailScreen::class.java).apply {
+                        putExtra("id", event.obj as? String)
+                        putExtra("sourceKey", "push_agent")
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    }
+                    startActivity(newIntent)
                 }
-                this@HomeScreen.startActivity(newIntent)
             }
-        } else if (event.type == RefreshEvent.TYPE_FILTER_CHANGE) {
-            if (currentView != null) {
-                showFilterIcon(event.obj as Int)
-            }
-        } else if (event.type == RefreshEvent.TYPE_HOME_SOURCE_CHANGE) {
-            refreshHome(false)
-        } else if (event.type == RefreshEvent.TYPE_CONFIG_AUTH_CHANGED) {
-            refreshHomeSort()
-            for (fragment in fragments) {
-                if (fragment is CatalogSection && fragment.isLoad()) {
-                    fragment.forceRefresh()
-                }
+            RefreshEvent.TYPE_HOME_SOURCE_CHANGE -> refreshHome(false)
+            RefreshEvent.TYPE_HOME_LAYOUT_CHANGED -> homeLayoutVersion++
+            RefreshEvent.TYPE_CONFIG_AUTH_CHANGED -> {
+                refreshHomeSort()
             }
         }
-    }
-
-    private fun showFilterIcon(count: Int) {
-        val visible = count > 0
-        currentView?.findViewById<View>(R.id.tvFilterColor)?.visibility = if (visible) View.VISIBLE else View.GONE
-        currentView?.findViewById<View>(R.id.tvFilter)?.visibility = if (visible) View.GONE else View.VISIBLE
-    }
-
-    private val mDataRunnable = Runnable {
-        if (sortChange) {
-            sortChange = false
-            val baseLazyFragment = fragments.getOrNull(sortFocused)
-            if (sortFocused != currentSelected) {
-                currentSelected = sortFocused
-                mViewPager?.setCurrentItem(sortFocused, false)
-                changeTop(sortFocused != 0)
-                if (baseLazyFragment is CatalogSection && baseLazyFragment.shouldReloadOnSelect()) {
-                    baseLazyFragment.forceRefresh()
-                }
-            } else if (baseLazyFragment is CatalogSection && baseLazyFragment.shouldReloadOnSelect()) {
-                baseLazyFragment.forceRefresh()
-            }
-        }
-    }
-
-    private var menuKeyDownTime: Long = 0
-
-    companion object {
-        private const val LONG_PRESS_THRESHOLD = 2000L
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (topHide < 0) return false
-        val keyCode = event.keyCode
-        if (keyCode == KeyEvent.KEYCODE_MENU) {
+        if (event.keyCode == KeyEvent.KEYCODE_MENU) {
             if (event.action == KeyEvent.ACTION_DOWN) {
-                if (event.repeatCount == 0) {
-                    menuKeyDownTime = System.currentTimeMillis()
-                }
+                if (event.repeatCount == 0) menuKeyDownTime = System.currentTimeMillis()
                 return true
             } else if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
-                val pressDuration = System.currentTimeMillis() - menuKeyDownTime
-                if (pressDuration >= LONG_PRESS_THRESHOLD) {
+                if (System.currentTimeMillis() - menuKeyDownTime >= LONG_PRESS_THRESHOLD) {
                     jumpActivity(SettingsScreen::class.java)
                 } else {
                     showSiteSwitch()
@@ -793,69 +838,106 @@ class HomeScreen : ScreenController() {
         return super.dispatchKeyEvent(event)
     }
 
-    var topHide: Byte = 0
-
-    private fun changeTop(hide: Boolean) {
-        if (isPhonePortrait()) return
-        val top = topLayout ?: return
-        val viewObj = ViewObj(top, top.layoutParams as ViewGroup.MarginLayoutParams)
-        val animatorSet = AnimatorSet()
-        animatorSet.addListener(object : Animator.AnimatorListener {
-            override fun onAnimationStart(animation: Animator) {}
-
-            override fun onAnimationEnd(animation: Animator) {
-                topHide = (if (hide) 1 else 0).toByte()
-            }
-
-            override fun onAnimationCancel(animation: Animator) {}
-
-            override fun onAnimationRepeat(animation: Animator) {}
-        })
-        if (hide && topHide.toInt() == 0) {
-            animatorSet.playTogether(
-                ObjectAnimator.ofObject(
-                    viewObj, "marginTop", IntEvaluator(),
-                    AutoSizeUtils.mm2px(this.mContext, 10.0f),
-                    AutoSizeUtils.mm2px(this.mContext, 0.0f)
-                ),
-                ObjectAnimator.ofObject(
-                    viewObj, "height", IntEvaluator(),
-                    AutoSizeUtils.mm2px(this.mContext, 50.0f),
-                    AutoSizeUtils.mm2px(this.mContext, 1.0f)
-                ),
-                ObjectAnimator.ofFloat(top, "alpha", 1.0f, 0.0f)
-            )
-            animatorSet.duration = 200
-            animatorSet.start()
-            return
+    fun showSiteSwitch() {
+        if (isActivityUnavailable()) return
+        val sites = ApiConfig.get().getSwitchSourceBeanList()
+        if (sites.isEmpty()) return
+        var select = sites.indexOf(ApiConfig.get().getHomeSourceBean())
+        if (select < 0 || select >= sites.size) select = 0
+        if (mSiteSwitchDialog == null) {
+            mSiteSwitchDialog = SelectDialog(this@HomeScreen)
         }
-        if (!hide && topHide.toInt() == 1) {
-            animatorSet.playTogether(
-                ObjectAnimator.ofObject(
-                    viewObj, "marginTop", IntEvaluator(),
-                    AutoSizeUtils.mm2px(this.mContext, 0.0f),
-                    AutoSizeUtils.mm2px(this.mContext, 10.0f)
-                ),
-                ObjectAnimator.ofObject(
-                    viewObj, "height", IntEvaluator(),
-                    AutoSizeUtils.mm2px(this.mContext, 1.0f),
-                    AutoSizeUtils.mm2px(this.mContext, 50.0f)
-                ),
-                ObjectAnimator.ofFloat(top, "alpha", 0.0f, 1.0f)
-            )
-            animatorSet.duration = 200
-            animatorSet.start()
-        }
+        val dialog = mSiteSwitchDialog ?: return
+        dialog.setTip("请选择首页数据源")
+        dialog.setAdapter(
+            object : SelectDialogAdapter.SelectDialogInterface<SourceBean> {
+                override fun click(value: SourceBean, pos: Int) {
+                    dismissSiteSwitchDialog()
+                    previousHomeSource = ApiConfig.get().getHomeSourceBean()
+                    ApiConfig.get().setSourceBean(value)
+                    refreshHome(false)
+                }
+
+                override fun getDisplay(valItem: SourceBean): String = valItem.name ?: ""
+            },
+            object : DiffUtil.ItemCallback<SourceBean>() {
+                override fun areItemsTheSame(oldItem: SourceBean, newItem: SourceBean): Boolean = oldItem == newItem
+                override fun areContentsTheSame(oldItem: SourceBean, newItem: SourceBean): Boolean = oldItem.key == newItem.key
+            },
+            sites,
+            select
+        )
+        if (!dialog.isShowing) dialog.show()
     }
 
-    override fun onDestroy() {
-        dismissHomeDialogs()
-        mHandler.removeCallbacksAndMessages(null)
-        super.onDestroy()
-        unregisterEventBus()
-        if (isFinishing) {
-            ControlManager.get().stopServer()
+    private fun refreshHomeSort() {
+        val home = ApiConfig.get().getHomeSourceBean()
+        if (home != null) SourceViewModel.clearSortCache(home.key)
+        refreshHome(false)
+    }
+
+    private fun refreshHome(restart: Boolean) {
+        if (Thread.currentThread() != Looper.getMainLooper().thread) {
+            mHandler.post { refreshHome(restart) }
+            return
         }
+        if (isActivityUnavailable()) return
+        dismissHomeDialogs()
+        if (!restart) {
+            loadHomeSort(true)
+            return
+        }
+        val intent = ScreenIntents.create(applicationContext, HomeScreen::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            putExtras(Bundle().apply { putBoolean("useCache", true) })
+        }
+        startActivity(intent)
+    }
+
+    private fun isActivityUnavailable(): Boolean =
+        isFinishing || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && isDestroyed)
+
+    private fun dismissHomeDialogs() {
+        dismissConfigErrorDialog()
+        dismissSiteSwitchDialog()
+        mFilterDialog?.dismiss()
+        mFilterDialog = null
+    }
+
+    private fun dismissConfigErrorDialog() {
+        mConfigErrorDialog?.let {
+            if (it.isShowing) it.dismiss()
+        }
+        mConfigErrorDialog = null
+    }
+
+    private fun dismissSiteSwitchDialog() {
+        mSiteSwitchDialog?.let {
+            if (it.isShowing) it.dismiss()
+        }
+        mSiteSwitchDialog = null
+    }
+
+    private fun refreshEmpty() {
+        skipNextUpdate = true
+        initialLoading = false
+        cancelHomeSortLoading()
+        val homeKey = ApiConfig.get().getHomeSourceBean()?.key ?: ""
+        sortTabs.clear()
+        sortTabs.addAll(DefaultConfig.adjustSort(homeKey, ArrayList(), true))
+        catalogStates.clear()
+        selectedTabIndex = 0
+        loadHomeRecommendations()
+    }
+
+    private fun cancelHomeSortLoading() {
+        homeSortLoading = false
+        loadingSourceKey = null
+        sourceLoadingAnim = false
+        previousHomeSource?.let { ApiConfig.get().setSourceBean(it) }
+        if (!previousHomeName.isNullOrEmpty()) sourceName = previousHomeName!!
+        previousHomeSource = null
+        previousHomeName = null
     }
 
     private fun unregisterEventBus() {
@@ -865,176 +947,608 @@ class HomeScreen : ScreenController() {
         }
     }
 
-    private var mSiteSwitchDialog: SelectDialog<SourceBean>? = null
-
-    fun showSiteSwitch() {
-        if (isActivityUnavailable()) return
-        val sites = ApiConfig.get().getSwitchSourceBeanList()
-        if (sites.isEmpty()) return
-        var select = sites.indexOf(ApiConfig.get().getHomeSourceBean())
-        if (select < 0 || select >= sites.size) select = 0
-        val isTv = ScreenUtils.isTv(this)
-        if (mSiteSwitchDialog == null) {
-            mSiteSwitchDialog = SelectDialog<SourceBean>(this@HomeScreen)
-        }
-        val dialog = mSiteSwitchDialog ?: return
-        val dialogCtx = dialog.context
-        val tvRecyclerView: TvRecyclerView? = dialog.findViewById(R.id.list)
-        val extraCols = when {
-            isPhonePortrait() -> Math.min(1, sites.size / 20)
-            isTv -> Math.min(2, sites.size / 12)
-            else -> Math.min(2, sites.size / 20)
-        }
-        tvRecyclerView?.layoutManager = V7GridLayoutManager(dialogCtx, extraCols + 1)
-        if (isTv) {
-            val spacing = AutoSizeUtils.mm2px(dialogCtx, 8f)
-            tvRecyclerView?.setSpacingWithMargins(spacing, spacing)
-        }
-        val clRoot: ConstraintLayout? = dialog.findViewById(R.id.cl_root)
-        val clp = clRoot?.layoutParams
-        if (clp != null) {
-            clp.width = if (isTv) {
-                AutoSizeUtils.mm2px(dialogCtx, 420f + 220f * extraCols)
-            } else {
-                ViewGroup.LayoutParams.MATCH_PARENT
-            }
-            clRoot.layoutParams = clp
-        }
-        dialog.setTip("请选择首页数据源")
-        dialog.setAdapter(object : SelectDialogAdapter.SelectDialogInterface<SourceBean> {
-            override fun click(value: SourceBean, pos: Int) {
-                dismissSiteSwitchDialog()
-                previousHomeSource = ApiConfig.get().getHomeSourceBean()
-                ApiConfig.get().setSourceBean(value)
-                refreshHome(false)
-            }
-
-            override fun getDisplay(valItem: SourceBean): String {
-                return valItem.name ?: ""
-            }
-        }, object : DiffUtil.ItemCallback<SourceBean>() {
-            override fun areItemsTheSame(oldItem: SourceBean, newItem: SourceBean): Boolean {
-                return oldItem == newItem
-            }
-
-            override fun areContentsTheSame(oldItem: SourceBean, newItem: SourceBean): Boolean {
-                return oldItem.key == newItem.key
-            }
-        }, sites, select)
-        if (!dialog.isShowing) {
-            dialog.show()
-        }
-    }
-
-    private fun refreshHome() {
-        refreshHome(true)
-    }
-
-    private fun refreshHomeSort() {
-        refreshHomeRec = true
-        HomeSection.homeHotVodAdapter?.setNewData(ArrayList())
-        val home = ApiConfig.get().getHomeSourceBean()
-        if (home != null) {
-            SourceViewModel.clearSortCache(home.key)
-        }
-        refreshHome(false)
-    }
-
-    private fun updateHomeRec(absXml: AbsSortXml?) {
-        if (!refreshHomeRec) return
-        refreshHomeRec = false
-        if (Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) != 1) return
-        val list = absXml?.videoList
-        if (list == null || HomeSection.homeHotVodAdapter == null) return
-        HomeSection.homeHotVodAdapter?.setNewData(list)
-    }
-
-    private fun refreshHome(restart: Boolean) {
-        if (Thread.currentThread() != Looper.getMainLooper().thread) {
-            mHandler.post {
-                refreshHome(restart)
-            }
-            return
-        }
-        if (isActivityUnavailable()) {
-            return
-        }
+    override fun onDestroy() {
         dismissHomeDialogs()
-        if (!restart) {
-            loadHomeSort(true)
-            return
-        }
-        val intent = com.github.tvbox.osc.ui.activity.ScreenIntents.create(applicationContext, HomeScreen::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-            val bundle = Bundle()
-            bundle.putBoolean("useCache", true)
-            putExtras(bundle)
-        }
-        this@HomeScreen.startActivity(intent)
+        mHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+        unregisterEventBus()
+        if (isFinishing) ControlManager.get().stopServer()
     }
 
-    private fun isActivityUnavailable(): Boolean {
-        return isFinishing || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && isDestroyed)
-    }
+    @Composable
+    private fun HomeScreenCompose() {
+        val isTv = ScreenUtils.isTv(this)
+        val firstTabFocus = remember { FocusRequester() }
+        val pulseTransition = rememberInfiniteTransition(label = "sourcePulse")
+        val pulseAlpha by pulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = if (sourceLoadingAnim) 0.35f else 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(500),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulseAlpha"
+        )
 
-    private fun dismissHomeDialogs() {
-        dismissConfigErrorDialog()
-        dismissSiteSwitchDialog()
-    }
-
-    private fun dismissConfigErrorDialog() {
-        if (mConfigErrorDialog != null) {
-            if (mConfigErrorDialog?.isShowing == true) {
-                mConfigErrorDialog?.dismiss()
+        LaunchedEffect(sortTabs.size) {
+            if (isTv && sortTabs.isNotEmpty()) {
+                runCatching { firstTabFocus.requestFocus() }
             }
-            mConfigErrorDialog = null
         }
-    }
 
-    private fun dismissSiteSwitchDialog() {
-        if (mSiteSwitchDialog != null) {
-            if (mSiteSwitchDialog?.isShowing == true) {
-                mSiteSwitchDialog?.dismiss()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(FBoxColors.Bg)
+                .then(if (isTv) Modifier.padding(horizontal = 24.dp, vertical = 14.dp) else Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Top bar: source name + clock
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                FBoxFocusableSurface(
+                    onClick = {
+                        if (dataInitOk && jarInitOk) showSiteSwitch() else jumpActivity(SettingsScreen::class.java)
+                    },
+                    onLongClick = { jumpActivity(SettingsScreen::class.java) },
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .alpha(if (sourceLoadingAnim) pulseAlpha else 1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = sourceName,
+                            color = FBoxColors.TextPrimary,
+                            fontSize = if (isTv) 18.sp else 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "▾",
+                            color = FBoxColors.Accent,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+
+                if (isTv || !isPhonePortrait()) {
+                    Text(
+                        text = dateTimeText,
+                        color = FBoxColors.TextSecondary,
+                        fontSize = 14.sp,
+                        maxLines = 1
+                    )
+                }
             }
-            mSiteSwitchDialog = null
+
+            // Category tab bar
+            if (sortTabs.isNotEmpty()) {
+                val filterTick = filterVersion
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    itemsIndexed(sortTabs, key = { idx, item -> "${item.id}_$idx" }) { idx, sort ->
+                        val isSelected = idx == selectedTabIndex
+                        val hasFilters = !sort.filters.isNullOrEmpty()
+                        val filterCount = remember(sort, filterTick) { sort.filterSelectCount() }
+                        val label = when {
+                            isSelected && hasFilters && filterCount > 0 -> "${sort.name} · 筛选($filterCount)"
+                            isSelected && hasFilters -> "${sort.name} · 筛选"
+                            else -> sort.name ?: ""
+                        }
+                        FBoxFocusableSurface(
+                            onClick = { selectTab(idx) },
+                            selected = isSelected,
+                            modifier = Modifier
+                                .height(if (isTv) 40.dp else 38.dp)
+                                .then(if (idx == 0) Modifier.focusRequester(firstTabFocus) else Modifier),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (isSelected) FBoxColors.TextPrimary else FBoxColors.TextSecondary,
+                                fontSize = 14.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Main content area
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                when {
+                    initialLoading && sortTabs.isEmpty() -> {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(color = FBoxColors.BorderFocused)
+                            Text("正在加载首页数据...", color = FBoxColors.TextSecondary, fontSize = 14.sp)
+                        }
+                    }
+                    selectedTabIndex == 0 -> {
+                        HomeTabContent(isTv = isTv)
+                    }
+                    else -> {
+                        val sort = sortTabs.getOrNull(selectedTabIndex)
+                        if (sort != null) {
+                            CatalogTabContent(isTv = isTv, sort = sort, tabIndex = selectedTabIndex)
+                        }
+                    }
+                }
+            }
         }
     }
 
-    private fun refreshEmpty() {
-        skipNextUpdate = true
-        showSuccess()
-        cancelHomeSortLoading()
-        clearHomePages()
-        val homeKey = ApiConfig.get().getHomeSourceBean()?.key ?: ""
-        sortAdapter?.setNewData(DefaultConfig.adjustSort(homeKey, ArrayList(), true))
-        initViewPager(null)
-        tvName?.clearAnimation()
+    @Composable
+    private fun HomeTabContent(isTv: Boolean) {
+        val layoutTick = homeLayoutVersion
+        val multiColumn = remember(layoutTick) { Hawk.get(HawkConfig.HOME_REC_STYLE, false) }
+        val cols = remember(layoutTick, isTv, homeRecStyle) {
+            if (!multiColumn) 1
+            else if (isTv) 5
+            else if (isPhonePortrait()) 3
+            else 5
+        }
+
+        val shortcuts = remember {
+            listOf(
+                "直播" to { jumpActivity(LiveScreen::class.java) },
+                "搜索" to { jumpActivity(SearchScreen::class.java) },
+                "历史" to { jumpActivity(HistoryScreen::class.java) },
+                "收藏" to { jumpActivity(CollectionScreen::class.java) },
+                "推送" to { jumpActivity(PushScreen::class.java) },
+                "本地" to { openLocalVideo() },
+                "设置" to { jumpActivity(SettingsScreen::class.java) }
+            )
+        }
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 7 shortcut buttons
+            if (isTv) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    shortcuts.forEach { (title, action) ->
+                        FBoxFocusableSurface(
+                            onClick = {
+                                hotVodDeleteMode = false
+                                HawkConfig.hotVodDelete = false
+                                action()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = title,
+                                color = FBoxColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(shortcuts, key = { it.first }) { (title, action) ->
+                        FBoxFocusableSurface(
+                            onClick = {
+                                hotVodDeleteMode = false
+                                HawkConfig.hotVodDelete = false
+                                action()
+                            },
+                            modifier = Modifier.height(42.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = title,
+                                color = FBoxColors.TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (hotVodDeleteMode) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0x33FF6B6B))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "删除模式：点击记录删除，按返回键退出",
+                        color = FBoxColors.Danger,
+                        fontSize = 12.sp
+                    )
+                    FBoxFocusableSurface(
+                        onClick = {
+                            hotVodDeleteMode = false
+                            HawkConfig.hotVodDelete = false
+                        },
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = "完成",
+                            color = FBoxColors.TextPrimary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            // Recommended videos
+            if (homeHotVods.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("暂无推荐内容", color = FBoxColors.TextSecondary, fontSize = 14.sp)
+                }
+            } else if (cols == 1) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(homeHotVods, key = { "${it.sourceKey}|${it.id}|${it.name}" }) { vod ->
+                        HomeVideoListItem(
+                            video = vod,
+                            badge = homeRecBadge,
+                            deleteMode = hotVodDeleteMode,
+                            onClick = { onHomeVodClick(vod) },
+                            onLongClick = { onHomeVodLongClick(vod) }
+                        )
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(cols),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(homeHotVods, key = { "${it.sourceKey}|${it.id}|${it.name}" }) { vod ->
+                        HomeVideoPosterCard(
+                            video = vod,
+                            badge = homeRecBadge,
+                            deleteMode = hotVodDeleteMode,
+                            onClick = { onHomeVodClick(vod) },
+                            onLongClick = { onHomeVodLongClick(vod) }
+                        )
+                    }
+                }
+            }
+        }
     }
 
-    private fun cancelHomeSortLoading() {
-        pendingHomeSort = null
-        homeSortLoading = false
-        loadingSourceKey = null
-        tvName?.clearAnimation()
-        val prev = previousHomeSource
-        if (prev != null) {
-            ApiConfig.get().setSourceBean(prev)
+    @Composable
+    private fun CatalogTabContent(isTv: Boolean, sort: MovieSort.SortData, tabIndex: Int) {
+        val key = catalogKey(sort, tabIndex)
+        val state = catalogStates.getOrPut(key) { CatalogTabState() }
+        val isFolderMode = sort.flag?.firstOrNull() == '1'
+        val cols = when {
+            isFolderMode -> 1
+            isTv -> 5
+            isPhonePortrait() -> 3
+            else -> 5
         }
-        if (!previousHomeName.isNullOrEmpty()) {
-            tvName?.text = previousHomeName
-        }
-        previousHomeSource = null
-        previousHomeName = null
-    }
 
-    private fun tvNameAnimation() {
-        tvName?.clearAnimation()
-        val blinkAnimation = AlphaAnimation(0.0f, 1.0f).apply {
-            duration = 500
-            startOffset = 20
-            repeatMode = Animation.REVERSE
-            repeatCount = Animation.INFINITE
+        LaunchedEffect(key) {
+            ensureCatalogLoaded(sort, tabIndex)
         }
-        tvName?.startAnimation(blinkAnimation)
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            when {
+                state.isRequesting && state.videos.isEmpty() -> {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(color = FBoxColors.BorderFocused)
+                        Text("正在加载分类内容...", color = FBoxColors.TextSecondary, fontSize = 14.sp)
+                    }
+                }
+                state.isEmpty && state.videos.isEmpty() -> {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("暂无内容", color = FBoxColors.TextSecondary, fontSize = 15.sp)
+                        FBoxFocusableSurface(
+                            onClick = { loadCatalogPage(sort, key, reset = true) },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "重新加载",
+                                color = FBoxColors.TextPrimary,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+                cols == 1 -> {
+                    val listState = rememberLazyListState()
+                    val shouldLoadMore by remember {
+                        derivedStateOf {
+                            val total = listState.layoutInfo.totalItemsCount
+                            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                            total > 0 && last >= total - 3
+                        }
+                    }
+                    LaunchedEffect(shouldLoadMore, state.videos.size) {
+                        if (shouldLoadMore && state.hasMore && !state.isRequesting) {
+                            loadCatalogPage(sort, key, reset = false)
+                        }
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
+                        items(state.videos, key = { "${it.sourceKey}|${it.id}|${it.name}" }) { video ->
+                            HomeVideoListItem(
+                                video = video,
+                                badge = "",
+                                deleteMode = false,
+                                onClick = { onCatalogVodClick(sort, key, video) },
+                                onLongClick = { onCatalogVodLongClick(video) }
+                            )
+                        }
+                        if (state.isRequesting) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        color = FBoxColors.BorderFocused
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    val gridState = rememberLazyGridState()
+                    val shouldLoadMore by remember {
+                        derivedStateOf {
+                            val total = gridState.layoutInfo.totalItemsCount
+                            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                            total > 0 && last >= total - cols * 2
+                        }
+                    }
+                    LaunchedEffect(shouldLoadMore, state.videos.size) {
+                        if (shouldLoadMore && state.hasMore && !state.isRequesting) {
+                            loadCatalogPage(sort, key, reset = false)
+                        }
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(cols),
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
+                        items(state.videos, key = { "${it.sourceKey}|${it.id}|${it.name}" }) { video ->
+                            HomeVideoPosterCard(
+                                video = video,
+                                badge = "",
+                                deleteMode = false,
+                                onClick = { onCatalogVodClick(sort, key, video) },
+                                onLongClick = { onCatalogVodLongClick(video) }
+                            )
+                        }
+                        if (state.isRequesting) {
+                            item(span = { GridItemSpan(cols) }) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        color = FBoxColors.BorderFocused
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeVideoPosterCard(
+    video: Movie.Video,
+    badge: String,
+    deleteMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    FBoxFocusableSurface(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.75f)
+            ) {
+                FBoxPosterImage(
+                    url = video.pic,
+                    title = video.name,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (badge.isNotEmpty()) {
+                    Text(
+                        text = badge,
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(FBoxColors.BadgeBg)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                val note = video.note?.trim()
+                if (!note.isNullOrEmpty()) {
+                    Text(
+                        text = note,
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(FBoxColors.BadgeBg)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                if (deleteMode) {
+                    Text(
+                        text = "删除",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(FBoxColors.Danger)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text(
+                text = video.name ?: "",
+                color = FBoxColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeVideoListItem(
+    video: Movie.Video,
+    badge: String,
+    deleteMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    FBoxFocusableSurface(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            FBoxPosterImage(
+                url = video.pic,
+                title = video.name,
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(74.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = video.name ?: "",
+                    color = FBoxColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val meta = listOfNotNull(
+                    badge.takeIf { it.isNotEmpty() },
+                    video.note?.trim()?.takeIf { it.isNotEmpty() }
+                ).joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    Text(
+                        text = meta,
+                        color = FBoxColors.TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (deleteMode) {
+                Text(
+                    text = "删除",
+                    color = FBoxColors.Danger,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+            }
+        }
     }
 }

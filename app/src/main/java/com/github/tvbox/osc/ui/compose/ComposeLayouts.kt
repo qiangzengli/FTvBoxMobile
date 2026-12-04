@@ -15,14 +15,11 @@ import com.github.tvbox.osc.R
  */
 object ComposeLayouts {
     fun createActivityLayout(context: Context, layoutResId: Int): View? = when (layoutResId) {
-        R.layout.activity_home,
-        R.layout.activity_detail,
         R.layout.activity_live_play -> inflate(context, layoutResId)
         else -> null
     }
 
     fun createFragmentLayout(context: Context, layoutResId: Int): View? = when (layoutResId) {
-        R.layout.fragment_grid, R.layout.fragment_user,
         R.layout.activity_play -> inflate(context, layoutResId)
         else -> null
     }
