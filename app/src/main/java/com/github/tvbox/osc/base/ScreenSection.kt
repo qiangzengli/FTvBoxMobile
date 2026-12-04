@@ -18,14 +18,9 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
-import com.github.tvbox.osc.callback.EmptyCallback
-import com.github.tvbox.osc.callback.LoadingCallback
-import com.kingja.loadsir.core.LoadService
-import com.kingja.loadsir.core.LoadSir
-import me.jessyan.autosize.internal.CustomAdapt
 
 /** A View-backed section owned by a navigation screen. No FragmentManager is involved. */
-abstract class ScreenSection : LifecycleOwner, ViewModelStoreOwner, ActivityResultCaller, CustomAdapt {
+abstract class ScreenSection : LifecycleOwner, ViewModelStoreOwner, ActivityResultCaller {
     private val registry = LifecycleRegistry(this)
     override val lifecycle: Lifecycle get() = registry
     override val viewModelStore = ViewModelStore()
@@ -44,7 +39,6 @@ abstract class ScreenSection : LifecycleOwner, ViewModelStoreOwner, ActivityResu
     private var visible = true
     private val registrations = mutableListOf<() -> Unit>()
     private val launchers = mutableListOf<ActivityResultLauncher<*>>()
-    private var loadService: LoadService<*>? = null
     val context: Context? get() = mContext
     val activity: ScreenController? get() = mActivity
     val resources: Resources get() = requireContext().resources
@@ -112,7 +106,7 @@ abstract class ScreenSection : LifecycleOwner, ViewModelStoreOwner, ActivityResu
     open fun onPause() {}
     protected open fun onFragmentResume() {}
     protected open fun onFragmentPause() {}
-    open fun onDestroyView() { rootView = null; loadService = null }
+    open fun onDestroyView() { rootView = null }
     open fun onDestroy() {}
     fun destroy() {
         if (destroyed) return
@@ -162,12 +156,12 @@ abstract class ScreenSection : LifecycleOwner, ViewModelStoreOwner, ActivityResu
     fun <T : View> findViewById(id: Int): T? = rootView?.findViewById(id)
     protected abstract fun getLayoutResID(): Int
     protected abstract fun init()
-    protected fun setLoadSir(view: View) { if (loadService == null) loadService = LoadSir.getDefault().register(view) {} }
-    protected fun setLoadSir2(view: View) { loadService = LoadSir.getDefault().register(view) {} }
-    protected open fun showLoading() { loadService?.showCallback(LoadingCallback::class.java) }
-    protected open fun showEmpty() { loadService?.showCallback(EmptyCallback::class.java) }
-    protected open fun showSuccess() { loadService?.showSuccess() }
+    protected fun setLoadSir(view: View) {}
+    protected fun setLoadSir2(view: View) {}
+    protected open fun showLoading() {}
+    protected open fun showEmpty() {}
+    protected open fun showSuccess() {}
     fun jumpActivity(clazz: Class<out ScreenController>, bundle: Bundle? = null) { requireActivity().jumpActivity(clazz, bundle) }
-    override fun getSizeInDp(): Float = requireActivity().sizeInDp
-    override fun isBaseOnWidth(): Boolean = requireActivity().isBaseOnWidth
+    fun getSizeInDp(): Float = requireActivity().getSizeInDp()
+    fun isBaseOnWidth(): Boolean = requireActivity().isBaseOnWidth()
 }

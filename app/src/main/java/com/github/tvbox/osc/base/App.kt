@@ -4,8 +4,6 @@ import android.app.Activity
 import androidx.multidex.MultiDexApplication
 import com.github.catvod.crawler.JsLoader
 import com.github.tvbox.osc.bean.VodInfo
-import com.github.tvbox.osc.callback.EmptyCallback
-import com.github.tvbox.osc.callback.LoadingCallback
 import com.github.tvbox.osc.data.AppDataManager
 import com.github.tvbox.osc.server.ControlManager
 import com.github.tvbox.osc.util.AppManager
@@ -15,12 +13,9 @@ import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.LOG
 import com.github.tvbox.osc.util.OkGoHelper
 import com.github.tvbox.osc.util.PlayerHelper
-import com.kingja.loadsir.core.LoadSir
 import com.orhanobut.hawk.Hawk
 import com.p2p.P2PClass
 import com.whl.quickjs.android.QuickJSLoader
-import me.jessyan.autosize.AutoSizeConfig
-import me.jessyan.autosize.unit.Subunits
 
 class App : MultiDexApplication() {
 
@@ -41,14 +36,6 @@ class App : MultiDexApplication() {
         ControlManager.init(this)
         // 初始化数据库
         AppDataManager.init()
-        LoadSir.beginBuilder()
-            .addCallback(EmptyCallback())
-            .addCallback(LoadingCallback())
-            .commit()
-        AutoSizeConfig.getInstance().setCustomFragment(false).unitsManager
-            .setSupportDP(false)
-            .setSupportSP(false)
-            .supportSubunits = Subunits.MM
         PlayerHelper.init()
         QuickJSLoader.init()
         FileUtils.cleanPlayerCache()

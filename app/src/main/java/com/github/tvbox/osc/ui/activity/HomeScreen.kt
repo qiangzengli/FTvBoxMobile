@@ -67,7 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
-import androidx.recyclerview.widget.DiffUtil
 import com.fbox.mobile.LocalVideos
 import com.fbox.mobile.auth.MobileConfigAuth
 import com.github.tvbox.osc.api.ApiConfig
@@ -860,10 +859,7 @@ class HomeScreen : ScreenController() {
 
                 override fun getDisplay(valItem: SourceBean): String = valItem.name ?: ""
             },
-            object : DiffUtil.ItemCallback<SourceBean>() {
-                override fun areItemsTheSame(oldItem: SourceBean, newItem: SourceBean): Boolean = oldItem == newItem
-                override fun areContentsTheSame(oldItem: SourceBean, newItem: SourceBean): Boolean = oldItem.key == newItem.key
-            },
+            null,
             sites,
             select
         )

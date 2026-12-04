@@ -6,9 +6,9 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.ViewGroup
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Box
@@ -35,7 +35,7 @@ object ScreenIntents {
         Intent(context ?: com.github.tvbox.osc.base.App.getInstance(), MainActivity::class.java).putExtra(EXTRA_SCREEN, type.name)
 }
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
     var currentScreen by mutableStateOf<ScreenController?>(null)
         private set
     private var navigation: NavHostController? = null

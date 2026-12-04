@@ -28,7 +28,6 @@ import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.base.App
 import com.google.gson.Gson
 import com.google.gson.JsonObject
-import me.jessyan.autosize.utils.AutoSizeUtils
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.UnsupportedEncodingException
@@ -190,7 +189,7 @@ object ImgUtil {
 
     @JvmStatic
     fun createTextDrawable(text: String?): Drawable {
-        return createTextDrawable(text, 0, 0, AutoSizeUtils.mm2px(App.getInstance(), 10f).toFloat())
+        return createTextDrawable(text, 0, 0, 10f * App.getInstance().resources.displayMetrics.density)
     }
 
     private fun createTextDrawable(textParam: String?, widthParam: Int, heightParam: Int, cornerRadiusParam: Float): Drawable {

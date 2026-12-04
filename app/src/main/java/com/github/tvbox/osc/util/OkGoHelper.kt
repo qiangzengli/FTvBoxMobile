@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.base.App
 import com.github.tvbox.osc.bean.ProxyRule
-import com.github.tvbox.osc.picasso.MyOkhttpDownLoader
 import com.github.tvbox.osc.player.danmu.Parser
 import com.github.tvbox.osc.util.SSL.SSLSocketFactoryCompat
 import com.github.tvbox.osc.util.net.OkProxySelector
@@ -16,7 +15,6 @@ import com.lzy.okgo.https.HttpsUtils
 import com.lzy.okgo.interceptor.HttpLoggingInterceptor
 import com.lzy.okgo.model.HttpHeaders
 import com.orhanobut.hawk.Hawk
-import com.squareup.picasso.Picasso
 import okhttp3.Cache
 import okhttp3.Dns
 import okhttp3.HttpUrl
@@ -347,7 +345,6 @@ object OkGoHelper {
         noRedirectClient = builder.build()
 
         initExoOkHttpClient()
-        initPicasso(okHttpClient)
     }
 
     @Synchronized
@@ -393,17 +390,6 @@ object OkGoHelper {
         initExoOkHttpClient()
         Parser.resetHttpClient()
         com.github.catvod.net.OkHttp.resetClient()
-    }
-
-    @JvmStatic
-    fun initPicasso(client: OkHttpClient) {
-        client.dispatcher().setMaxRequestsPerHost(10)
-        val downloader = MyOkhttpDownLoader(client)
-        val picasso = Picasso.Builder(App.getInstance())
-            .downloader(downloader)
-            .defaultBitmapConfig(Bitmap.Config.RGB_565)
-            .build()
-        Picasso.setSingletonInstance(picasso)
     }
 
     private fun setOkHttpSsl(builder: OkHttpClient.Builder) {

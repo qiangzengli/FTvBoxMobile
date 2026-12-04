@@ -32,13 +32,13 @@ import com.github.tvbox.osc.ui.tv.QRCodeGen
 import com.github.tvbox.osc.util.ImgUtil
 import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.viewmodel.SourceViewModel
-import me.jessyan.autosize.utils.AutoSizeUtils
 import org.greenrobot.eventbus.EventBus
 import org.json.JSONObject
 import java.util.Collections
 import java.util.concurrent.Executors
 
 object MobileConfigAuth {
+    private fun mm2px(ctx: Context, value: Float): Int = (value * ctx.resources.displayMetrics.density).toInt()
 
     private fun isTvContext(context: Context?): Boolean {
         val ctx = context ?: runCatching { com.github.tvbox.osc.base.App.getInstance() }.getOrNull()
@@ -164,10 +164,10 @@ object MobileConfigAuth {
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            val pad = AutoSizeUtils.mm2px(context, 16f)
+            val pad = mm2px(context, 16f)
             setPadding(pad, pad, pad, pad)
         }
-        val qrSize = AutoSizeUtils.mm2px(context, 280f).coerceAtLeast(240)
+        val qrSize = mm2px(context, 280f).coerceAtLeast(240)
         val qrBox = createQrBox(context, qrSize)
         val qrImage = ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -179,7 +179,7 @@ object MobileConfigAuth {
                 if (bmp != null) qrImage.setImageBitmap(bmp)
             }
             isImageUrl && (payload.startsWith("http://") || payload.startsWith("https://")) -> {
-                ImgUtil.load(payload, qrImage, AutoSizeUtils.mm2px(context, 6f), qrSize, qrSize, title, ImageView.ScaleType.FIT_CENTER)
+                ImgUtil.load(payload, qrImage, mm2px(context, 6f), qrSize, qrSize, title, ImageView.ScaleType.FIT_CENTER)
             }
             else -> {
                 val bmp = QRCodeGen.generateBitmap(payload, qrSize, qrSize, 1)
@@ -193,13 +193,13 @@ object MobileConfigAuth {
                 textSize = 15f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
-                setPadding(0, AutoSizeUtils.mm2px(context, 14f), 0, 0)
+                setPadding(0, mm2px(context, 14f), 0, 0)
             }
             body.addView(msgView)
         }
         val closeButton = createTvButton(context, "关闭") { dialog.dismiss() }
         val btnParams = LinearLayout.LayoutParams(-2, -2).apply {
-            topMargin = AutoSizeUtils.mm2px(context, 16f)
+            topMargin = mm2px(context, 16f)
         }
         body.addView(closeButton, btnParams)
         dialog.setContentView(body)
@@ -212,10 +212,10 @@ object MobileConfigAuth {
         val frame = FrameLayout(context)
         val bg = GradientDrawable().apply {
             setColor(Color.WHITE)
-            cornerRadius = AutoSizeUtils.mm2px(context, 10f).toFloat()
+            cornerRadius = mm2px(context, 10f).toFloat()
         }
         frame.background = bg
-        val pad = AutoSizeUtils.mm2px(context, 12f)
+        val pad = mm2px(context, 12f)
         frame.setPadding(pad, pad, pad, pad)
         frame.minimumWidth = size
         frame.minimumHeight = size
@@ -232,8 +232,8 @@ object MobileConfigAuth {
             isFocusableInTouchMode = false
             isClickable = true
             setBackgroundResource(R.drawable.mobile_surface)
-            val padH = AutoSizeUtils.mm2px(context, 24f)
-            val padV = AutoSizeUtils.mm2px(context, 10f)
+            val padH = mm2px(context, 24f)
+            val padV = mm2px(context, 10f)
             setPadding(padH, padV, padH, padV)
             setOnClickListener { onClick() }
         }
@@ -523,10 +523,10 @@ object MobileConfigAuth {
             val body = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                val pad = AutoSizeUtils.mm2px(context, 16f)
+                val pad = mm2px(context, 16f)
                 setPadding(pad, pad, pad, pad)
             }
-            val qrSize = AutoSizeUtils.mm2px(context, 280f).coerceAtLeast(240)
+            val qrSize = mm2px(context, 280f).coerceAtLeast(240)
             val qrBox = createQrBox(context, qrSize)
             qrImage = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
@@ -542,7 +542,7 @@ object MobileConfigAuth {
                 textSize = 15f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
-                setPadding(0, AutoSizeUtils.mm2px(context, 14f), 0, 0)
+                setPadding(0, mm2px(context, 14f), 0, 0)
             }
             body.addView(status, LinearLayout.LayoutParams(-1, -2))
 
@@ -554,10 +554,10 @@ object MobileConfigAuth {
             closeButton = createTvButton(context, "关闭") { dialog.dismiss() }
             buttonRow.addView(refreshButton, LinearLayout.LayoutParams(-2, -2))
             buttonRow.addView(closeButton, LinearLayout.LayoutParams(-2, -2).apply {
-                leftMargin = AutoSizeUtils.mm2px(context, 16f)
+                leftMargin = mm2px(context, 16f)
             })
             body.addView(buttonRow, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = AutoSizeUtils.mm2px(context, 16f)
+                topMargin = mm2px(context, 16f)
             })
 
             dialog.setContentView(body)
@@ -589,7 +589,7 @@ object MobileConfigAuth {
                 { command -> main.post(command) },
                 object : AuthSession.Listener {
                     override fun ready(payload: String) {
-                        val qrSize = AutoSizeUtils.mm2px(context, 260f).coerceAtLeast(240)
+                        val qrSize = mm2px(context, 260f).coerceAtLeast(240)
                         val bitmap = resolveQrBitmap(payload, qrSize)
                         loading.visibility = View.GONE
                         refreshButton.isEnabled = true

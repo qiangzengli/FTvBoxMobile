@@ -34,7 +34,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
-import androidx.recyclerview.widget.DiffUtil
 import com.github.catvod.crawler.Spider
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.api.ApiConfig
@@ -88,10 +87,8 @@ import com.lzy.okgo.OkGo
 import com.lzy.okgo.callback.AbsCallback
 import com.lzy.okgo.model.HttpHeaders
 import com.lzy.okgo.model.Response
-import com.obsez.android.lib.filechooser.ChooserDialog
 import com.orhanobut.hawk.Hawk
 import master.flame.danmaku.ui.widget.DanmakuView
-import me.jessyan.autosize.AutoSize
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
@@ -221,13 +218,9 @@ open class PlaybackSection : ScreenSection() {
             setBackgroundColor(0x99000000.toInt())
             visibility = View.GONE
         }
-        val err = TextView(context).apply {
+        val err = ImageView(context).apply {
             id = R.id.play_load_error
-            setTextColor(0xFFFF6B6B.toInt())
-            textSize = 14f
-            gravity = android.view.Gravity.CENTER
-            setPadding((16 * density).toInt(), (10 * density).toInt(), (16 * density).toInt(), (10 * density).toInt())
-            setBackgroundColor(0xB3000000.toInt())
+            scaleType = ImageView.ScaleType.FIT_CENTER
             visibility = View.GONE
         }
         root.addView(video, android.widget.FrameLayout.LayoutParams(match, match))
@@ -236,7 +229,7 @@ open class PlaybackSection : ScreenSection() {
         root.addView(tip, android.widget.FrameLayout.LayoutParams(wrap, wrap, android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = (36 * density).toInt()
         })
-        root.addView(err, android.widget.FrameLayout.LayoutParams(wrap, wrap, android.view.Gravity.CENTER))
+        root.addView(err, android.widget.FrameLayout.LayoutParams(match, match, android.view.Gravity.CENTER))
         return root
     }
 
@@ -648,15 +641,24 @@ open class PlaybackSection : ScreenSection() {
         })
         subtitleDialog.setLocalFileChooserListener(object : SubtitleDialog.LocalFileChooserListener {
             override fun openLocalFileChooserDialog() {
-                ChooserDialog(act)
-                    .withFilter(false, false, "srt", "ass", "scc", "stl", "ttml")
-                    .withStartFile("/storage/emulated/0/Download")
-                    .withChosenListener { path, _ ->
-                        LOG.i("echo-Local Subtitle Path: $path")
-                        setSubtitle(path)
+                val exts = setOf("srt", "ass", "scc", "stl", "ttml")
+                val dir = File("/storage/emulated/0/Download")
+                val files = dir.listFiles()?.filter { it.isFile && it.extension.lowercase() in exts }?.sortedBy { it.name }.orEmpty()
+                if (files.isEmpty()) {
+                    Toast.makeText(act, "下载目录未找到本地字幕文件", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val fileDialog = SelectDialog<File>(act)
+                fileDialog.setTip("选择本地字幕")
+                fileDialog.setAdapter(object : SelectDialogAdapter.SelectDialogInterface<File> {
+                    override fun click(value: File, pos: Int) {
+                        fileDialog.dismiss()
+                        LOG.i("echo-Local Subtitle Path: ${value.absolutePath}")
+                        setSubtitle(value.absolutePath)
                     }
-                    .build()
-                    .show()
+                    override fun getDisplay(valItem: File): String = valItem.name
+                }, null, files, 0)
+                fileDialog.show()
             }
         })
         subtitleDialog.show()
@@ -718,15 +720,7 @@ open class PlaybackSection : ScreenSection() {
             override fun getDisplay(valItem: TrackInfoBean): String {
                 return valItem.name ?: ""
             }
-        }, object : DiffUtil.ItemCallback<TrackInfoBean>() {
-            override fun areItemsTheSame(oldItem: TrackInfoBean, newItem: TrackInfoBean): Boolean {
-                return isSameTrack(oldItem, newItem)
-            }
-
-            override fun areContentsTheSame(oldItem: TrackInfoBean, newItem: TrackInfoBean): Boolean {
-                return isSameTrack(oldItem, newItem)
-            }
-        }, bean, trackInfo.getAudioSelected(false))
+        }, null, bean, trackInfo.getAudioSelected(false))
         dialog.show()
     }
 
@@ -772,15 +766,7 @@ open class PlaybackSection : ScreenSection() {
             override fun getDisplay(valItem: TrackInfoBean): String {
                 return valItem.name ?: ""
             }
-        }, object : DiffUtil.ItemCallback<TrackInfoBean>() {
-            override fun areItemsTheSame(oldItem: TrackInfoBean, newItem: TrackInfoBean): Boolean {
-                return isSameTrack(oldItem, newItem)
-            }
-
-            override fun areContentsTheSame(oldItem: TrackInfoBean, newItem: TrackInfoBean): Boolean {
-                return isSameTrack(oldItem, newItem)
-            }
-        }, tracks, trackInfo.getVideoSelected(false))
+        }, null, tracks, trackInfo.getVideoSelected(false))
         dialog.show()
     }
 
@@ -840,15 +826,7 @@ open class PlaybackSection : ScreenSection() {
             override fun getDisplay(valItem: TrackInfoBean): String {
                 return valItem.name ?: ""
             }
-        }, object : DiffUtil.ItemCallback<TrackInfoBean>() {
-            override fun areItemsTheSame(oldItem: TrackInfoBean, newItem: TrackInfoBean): Boolean {
-                return isSameTrack(oldItem, newItem)
-            }
-
-            override fun areContentsTheSame(oldItem: TrackInfoBean, newItem: TrackInfoBean): Boolean {
-                return isSameTrack(oldItem, newItem)
-            }
-        }, bean, trackInfo.getSubtitleSelected(false))
+        }, null, bean, trackInfo.getSubtitleSelected(false))
         dialog.show()
     }
 
@@ -2645,28 +2623,12 @@ open class PlaybackSection : ScreenSection() {
     }
 
     inner class MyWebView(context: Context) : WebView(context) {
-        override fun setOverScrollMode(mode: Int) {
-            super.setOverScrollMode(mode)
-            val ctx = mContext
-            if (ctx is Activity) {
-                AutoSize.autoConvertDensityOfCustomAdapt(ctx, this@PlaybackSection)
-            }
-        }
-
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             return false
         }
     }
 
     inner class MyXWalkView(context: Context) : XWalkView(context) {
-        override fun setOverScrollMode(mode: Int) {
-            super.setOverScrollMode(mode)
-            val ctx = mContext
-            if (ctx is Activity) {
-                AutoSize.autoConvertDensityOfCustomAdapt(ctx, this@PlaybackSection)
-            }
-        }
-
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             return false
         }

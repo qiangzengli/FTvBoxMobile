@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.ComposeView
 import com.github.tvbox.osc.server.ControlManager
 import com.github.tvbox.osc.ui.compose.RemoteDialogContent
 import com.github.tvbox.osc.ui.tv.QRCodeGen
-import me.jessyan.autosize.utils.AutoSizeUtils
 
 class RemoteDialog(context: Context) : BaseDialog(context) {
     private var addressText by mutableStateOf("")
@@ -40,8 +39,8 @@ class RemoteDialog(context: Context) : BaseDialog(context) {
         addressText = address ?: ""
         qrBitmapState = QRCodeGen.generateBitmap(
             address,
-            AutoSizeUtils.mm2px(context, 240f),
-            AutoSizeUtils.mm2px(context, 240f)
+            (240f * context.resources.displayMetrics.density).toInt(),
+            (240f * context.resources.displayMetrics.density).toInt()
         )
     }
 }

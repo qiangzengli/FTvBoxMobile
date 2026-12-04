@@ -38,8 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.recyclerview.widget.DiffUtil
-import com.github.tvbox.osc.R
 import com.github.tvbox.osc.ui.adapter.SelectDialogAdapter
 import com.github.tvbox.osc.ui.compose.FBoxColors
 import com.github.tvbox.osc.ui.compose.FBoxFocusableSurface
@@ -194,7 +192,7 @@ class SelectDialog<T : Any> : BaseDialog {
 
     fun setAdapter(
         sourceBeanSelectDialogInterface: SelectDialogAdapter.SelectDialogInterface<T>?,
-        sourceBeanItemCallback: DiffUtil.ItemCallback<T>?,
+        sourceBeanItemCallback: Any? = null,
         data: List<T>?,
         select: Int
     ) {

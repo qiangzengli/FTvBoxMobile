@@ -40,15 +40,9 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import com.github.tvbox.osc.R
 import com.github.tvbox.osc.api.ApiConfig
-import com.github.tvbox.osc.callback.EmptyCallback
-import com.github.tvbox.osc.callback.LoadingCallback
 import com.github.tvbox.osc.ui.activity.MainActivity
 import com.github.tvbox.osc.ui.activity.LiveScreen
 import com.github.tvbox.osc.util.ScreenUtils
-import com.kingja.loadsir.core.LoadService
-import com.kingja.loadsir.core.LoadSir
-import me.jessyan.autosize.AutoSizeCompat
-import me.jessyan.autosize.internal.CustomAdapt
 import xyz.doikki.videoplayer.util.CutoutUtil
 import java.io.File
 
@@ -58,7 +52,7 @@ import java.io.File
  * Existing player and recycler Views stay live while their state is migrated.
  */
 abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewModelStoreOwner,
-    ActivityResultCaller, CustomAdapt {
+    ActivityResultCaller {
     lateinit var hostActivity: MainActivity
         private set
     lateinit var entryId: String
@@ -80,7 +74,6 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
     private var sectionStates = Bundle()
     private val pendingResults = mutableListOf<() -> Unit>()
     private lateinit var legacyLauncher: ActivityResultLauncher<Intent>
-    private var loadService: LoadService<*>? = null
     var fullscreen by mutableStateOf(false)
         private set
     private var closing = false
@@ -341,7 +334,6 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
         if (!convertingResources && Looper.myLooper() == Looper.getMainLooper()) {
             convertingResources = true
             try {
-                AutoSizeCompat.autoConvertDensityOfCustomAdapt(resources, this)
                 if (isTvMode()) {
                     val tvFontScale = maxOf(resources.configuration.fontScale, ScreenUtils.TV_FONT_SCALE)
                     @Suppress("DEPRECATION")
@@ -367,14 +359,14 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
             override fun notice(msg: String) {}
         })
     }
-    protected fun setLoadSir(view: View) { if (loadService == null) loadService = LoadSir.getDefault().register(view) {} }
-    protected open fun showLoading() { loadService?.showCallback(LoadingCallback::class.java) }
-    protected open fun isLoading() = loadService?.currentCallback == LoadingCallback::class.java
-    protected open fun showEmpty() { loadService?.showCallback(EmptyCallback::class.java) }
-    protected open fun showSuccess() { loadService?.showSuccess() }
+    protected fun setLoadSir(view: View) {}
+    protected open fun showLoading() {}
+    protected open fun isLoading() = false
+    protected open fun showEmpty() {}
+    protected open fun showSuccess() {}
     protected fun getAssetText(fileName: String): String = try { assets.open(fileName).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
-    override fun getSizeInDp(): Float = computeSizeInDp(isPhonePortrait(), isBaseOnWidth)
-    override fun isBaseOnWidth(): Boolean = super.getResources().displayMetrics.let {
+    fun getSizeInDp(): Float = computeSizeInDp(isPhonePortrait(), isBaseOnWidth())
+    fun isBaseOnWidth(): Boolean = super.getResources().displayMetrics.let {
         computeIsBaseOnWidth(isPhonePortrait(), it.widthPixels, it.heightPixels)
     }
     open fun changeWallpaper(force: Boolean) {

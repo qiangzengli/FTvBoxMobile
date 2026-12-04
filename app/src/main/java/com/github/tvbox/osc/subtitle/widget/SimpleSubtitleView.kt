@@ -13,7 +13,6 @@ import android.text.style.ForegroundColorSpan
 import android.util.AttributeSet
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.appcompat.widget.AppCompatTextView
 import com.github.tvbox.osc.cache.CacheManager
 import com.github.tvbox.osc.subtitle.DefaultSubtitleEngine
 import com.github.tvbox.osc.subtitle.SubtitleEngine
@@ -21,12 +20,11 @@ import com.github.tvbox.osc.subtitle.model.Subtitle
 import com.github.tvbox.osc.util.MD5
 import xyz.doikki.videoplayer.player.AbstractPlayer
 
-@SuppressLint("AppCompatCustomView")
 class SimpleSubtitleView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : AppCompatTextView(context, attrs, defStyleAttr),
+) : TextView(context, attrs, defStyleAttr),
     SubtitleEngine,
     SubtitleEngine.OnSubtitleChangeListener,
     SubtitleEngine.OnSubtitlePreparedListener {

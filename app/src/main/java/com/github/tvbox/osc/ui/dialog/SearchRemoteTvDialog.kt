@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.recyclerview.widget.DiffUtil
 import com.github.tvbox.osc.event.RefreshEvent
 import com.github.tvbox.osc.player.thirdparty.RemoteTVBox
 import com.github.tvbox.osc.ui.adapter.SelectDialogAdapter
@@ -111,10 +110,7 @@ class SearchRemoteTvDialog(context: Context) : BaseDialog(context) {
             }
 
             override fun getDisplay(valStr: String): String = valStr
-        }, object : DiffUtil.ItemCallback<String>() {
-            override fun areItemsTheSame(oldItem: String, newItem: String): Boolean = oldItem == newItem
-            override fun areContentsTheSame(oldItem: String, newItem: String): Boolean = oldItem == newItem
-        }, hosts, 0)
+        }, null, hosts, 0)
         dialog.show()
     }
 

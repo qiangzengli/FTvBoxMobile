@@ -64,7 +64,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.recyclerview.widget.DiffUtil
 import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.base.App
 import com.github.tvbox.osc.base.findScreenController
@@ -240,12 +239,16 @@ class VodController(context: Context) : BaseController(context) {
                 }
             }
         }
+        setupVodOverlayViews()
     }
 
     override fun getLayoutId(): Int = 0
 
     override fun initView() {
         super.initView()
+    }
+
+    private fun setupVodOverlayViews() {
         // Native subtitle views behind the Compose overlay
         val subParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -399,10 +402,7 @@ class VodController(context: Context) : BaseController(context) {
 
                 override fun getDisplay(value: Int): String = PlayerHelper.getScaleName(value)
             },
-            object : DiffUtil.ItemCallback<Int>() {
-                override fun areItemsTheSame(oldItem: Int, newItem: Int) = oldItem == newItem
-                override fun areContentsTheSame(oldItem: Int, newItem: Int) = oldItem == newItem
-            },
+            null,
             scaleOptions,
             scaleOptions.indexOf(currentScale).coerceAtLeast(0)
         )
@@ -430,10 +430,7 @@ class VodController(context: Context) : BaseController(context) {
 
                 override fun getDisplay(value: Float): String = String.format(Locale.US, "%.2fx", value).replace(".00x", ".0x")
             },
-            object : DiffUtil.ItemCallback<Float>() {
-                override fun areItemsTheSame(oldItem: Float, newItem: Float) = oldItem == newItem
-                override fun areContentsTheSame(oldItem: Float, newItem: Float) = oldItem == newItem
-            },
+            null,
             speedOptions,
             speedOptions.indexOfFirst { Math.abs(it - currentSpeed) < 0.05f }.coerceAtLeast(2)
         )
@@ -461,10 +458,7 @@ class VodController(context: Context) : BaseController(context) {
 
                 override fun getDisplay(value: Int): String = PlayerHelper.getPlayerName(value)
             },
-            object : DiffUtil.ItemCallback<Int>() {
-                override fun areItemsTheSame(oldItem: Int, newItem: Int) = oldItem == newItem
-                override fun areContentsTheSame(oldItem: Int, newItem: Int) = oldItem == newItem
-            },
+            null,
             types,
             types.indexOf(current).coerceAtLeast(0)
         )

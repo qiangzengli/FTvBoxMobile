@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.recyclerview.widget.DiffUtil
 import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.api.DanmakuApi
 import com.github.tvbox.osc.base.ScreenController
@@ -452,10 +451,7 @@ class SettingsScreen : ScreenController() {
             }
 
             override fun getDisplay(valItem: SourceBean): String = valItem.name ?: ""
-        }, object : DiffUtil.ItemCallback<SourceBean>() {
-            override fun areItemsTheSame(oldItem: SourceBean, newItem: SourceBean) = oldItem === newItem
-            override fun areContentsTheSame(oldItem: SourceBean, newItem: SourceBean) = oldItem.key == newItem.key
-        }, sites, select)
+        }, null, sites, select)
         dialog.show()
     }
 
@@ -492,10 +488,7 @@ class SettingsScreen : ScreenController() {
             }
 
             override fun getDisplay(valItem: IJKCode): String = valItem.getName() ?: ""
-        }, object : DiffUtil.ItemCallback<IJKCode>() {
-            override fun areItemsTheSame(oldItem: IJKCode, newItem: IJKCode) = oldItem === newItem
-            override fun areContentsTheSame(oldItem: IJKCode, newItem: IJKCode) = oldItem.getName() == newItem.getName()
-        }, ijkCodes, defaultPos)
+        }, null, ijkCodes, defaultPos)
         dialog.show()
     }
 
@@ -918,8 +911,5 @@ class SettingsScreen : ScreenController() {
         else -> "豆瓣热播"
     }
 
-    private val intDiff = object : DiffUtil.ItemCallback<Int>() {
-        override fun areItemsTheSame(oldItem: Int, newItem: Int) = oldItem == newItem
-        override fun areContentsTheSame(oldItem: Int, newItem: Int) = oldItem == newItem
-    }
+    private val intDiff: Any? = null
 }
