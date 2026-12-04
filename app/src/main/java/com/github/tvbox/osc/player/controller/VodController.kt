@@ -50,7 +50,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,8 +62,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -128,8 +130,6 @@ class VodController(context: Context) : BaseController(context) {
     }
 
     @JvmField
-    var mIsDragging = false
-    @JvmField
     var mSubtitleView: SimpleSubtitleView? = null
     @JvmField
     var mLyricView: SimpleSubtitleView? = null
@@ -154,8 +154,7 @@ class VodController(context: Context) : BaseController(context) {
     // Compose UI states
     private var bottomVisible by mutableStateOf(false)
     private var portraitTitleVisible by mutableStateOf(false)
-    private var seekProgressVisible by mutableStateOf(false)
-    private var seekProgressText by mutableStateOf("")
+    private var seekProgressText by mutableStateOf<String?>(null)
     private var speed3xVisible by mutableStateOf(false)
     private var moreDialogVisible by mutableStateOf(false)
     private var skipDialogKey by mutableStateOf<String?>(null)
@@ -167,11 +166,9 @@ class VodController(context: Context) : BaseController(context) {
     private var netSpeedText by mutableStateOf("")
     private var netSpeedBpsText by mutableStateOf("")
     private var videoSizeText by mutableStateOf("")
-    private var currTimeText by mutableStateOf("00:00")
-    private var totalTimeText by mutableStateOf("00:00")
-    private var sliderProgress by mutableFloatStateOf(0f)
-    private var durationMs = 0L
-    private var positionMs = 0L
+    private var sliderSeekFraction by mutableStateOf<Float?>(null)
+    private var durationMs by mutableIntStateOf(0)
+    private var positionMs by mutableIntStateOf(0)
 
     private var speedLabel by mutableStateOf("1.0x")
     private var scaleLabel by mutableStateOf("默认")
@@ -191,7 +188,6 @@ class VodController(context: Context) : BaseController(context) {
     private var mPlayerConfig: JSONObject? = null
     private var simSlideStart = false
     private var simSeekPosition = 0
-    private var simSlideOffset = 0L
     private var lastSlideTime = 0L
     private var fromLongPress = false
     private var speedOld = 1.0f
@@ -201,12 +197,13 @@ class VodController(context: Context) : BaseController(context) {
     private val LONG_PRESS_DELAY = ViewConfiguration.getLongPressTimeout().toLong()
     private var isLongPressTriggered = false
     private val lockRunnable = Runnable { lockVisible = false }
+    private val hideSeekProgress = Runnable { seekProgressText = null }
 
     private val statusTickRunnable = object : Runnable {
         @SuppressLint("SimpleDateFormat")
         override fun run() {
             sysTimeText = SimpleDateFormat("HH:mm").format(Date())
-            if (mControlWrapper != null) {
+            if (hasControlWrapper()) {
                 val mSpeed = mControlWrapper.getTcpSpeed()
                 netSpeedText = PlayerHelper.getDisplaySpeed(mSpeed, false)
                 netSpeedBpsText = PlayerHelper.getDisplaySpeedBps(mSpeed, true)
@@ -222,11 +219,10 @@ class VodController(context: Context) : BaseController(context) {
     init {
         mHandlerCallback = HandlerCallback { msg ->
             when (msg.what) {
-                1000 -> seekProgressVisible = true
-                1001 -> seekProgressVisible = false
                 1002 -> showBottomControls()
                 1003 -> {
                     bottomVisible = false
+                    sliderSeekFraction = null
                     portraitTitleVisible = false
                     moreDialogVisible = false
                     if (videoPlayState == VideoView.STATE_PAUSED) showPauseRoot() else hidePauseRoot()
@@ -290,7 +286,6 @@ class VodController(context: Context) : BaseController(context) {
 
         myHandle = Handler(Looper.getMainLooper())
         myRunnable = Runnable { hideBottom() }
-        mHandler.post(statusTickRunnable)
 
         val composeView = ComposeView(context).apply {
             layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -363,7 +358,10 @@ class VodController(context: Context) : BaseController(context) {
         this.inPreviewMode = previewMode
         mHandler.removeCallbacks(lockRunnable)
         lockVisible = false
-        if (previewMode) bottomVisible = false
+        if (previewMode) {
+            sliderSeekFraction = null
+            bottomVisible = false
+        }
     }
 
     private fun dialogContext(): Context =
@@ -622,52 +620,76 @@ class VodController(context: Context) : BaseController(context) {
 
     override fun setProgress(duration: Int, position: Int) {
         super.setProgress(duration, position)
-        if (mIsDragging) return
-        val dur = safeTimeMs(duration.toLong()).toLong()
-        val pos = safeTimeMs(position.toLong()).toLong()
-        durationMs = dur
-        positionMs = pos
-        currTimeText = stringForTime(pos.toInt())
-        totalTimeText = stringForTime(dur.toInt())
-        sliderProgress = if (dur > 0) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
+        durationMs = duration
+        positionMs = position
 
         // Skip end check
         val et = mPlayerConfig?.optInt("et", 0) ?: 0
-        if (et > 0 && dur > 0 && skipEnd && dur - pos <= et * 1000L && pos > 5000L) {
+        if (sliderSeekFraction == null && et > 0 && duration > 0 && skipEnd &&
+            duration - position <= et * 1000L && position > 5000
+        ) {
             skipEnd = false
             listener?.playNext(true)
         }
     }
 
-    fun tvSlideStop() {
-        if (!simSlideStart) return
-        mControlWrapper.seekTo(simSeekPosition.toLong())
-        if (!mControlWrapper.isPlaying()) mControlWrapper.start()
-        simSlideStart = false
-        simSeekPosition = 0
-        simSlideOffset = 0
-        mHandler.sendEmptyMessageDelayed(1001, 600)
+    override fun seekToPosition(position: Int) {
+        val duration = safeTimeMs(mControlWrapper.getDuration())
+        if (duration <= 0) return
+        val target = position.coerceIn(0, duration)
+        super.seekToPosition(target)
+        durationMs = duration
+        positionMs = target
+        pauseTimeText = "${stringForTime(target)} / ${stringForTime(duration)}"
+        startProgress()
     }
 
-    fun tvSlideStart(dir: Int) {
-        val duration = mControlWrapper.getDuration().toInt()
+    private fun tvSlideStop(resumePlayback: Boolean = true) {
+        if (!simSlideStart) return
+        simSlideStart = false
+        seekToPosition(simSeekPosition)
+        if (resumePlayback && !mControlWrapper.isPlaying()) mControlWrapper.start()
+        onSeekGestureFinished(cancelled = false)
+    }
+
+    private fun tvSlideStart(dir: Int) {
+        val duration = safeTimeMs(mControlWrapper.getDuration())
         if (duration <= 0) return
         if (!simSlideStart) {
             simSlideStart = true
-            simSeekPosition = mControlWrapper.getCurrentPosition().toInt()
-            simSlideOffset = 0
+            simSeekPosition = safeTimeMs(mControlWrapper.getCurrentPosition())
         }
         val now = System.currentTimeMillis()
         val step = if (now - lastSlideTime < 250) 15000 else 10000
         lastSlideTime = now
-        simSeekPosition = (simSeekPosition + dir * step).coerceIn(0, duration)
-        updateSeekUI(mControlWrapper.getCurrentPosition().toInt(), simSeekPosition, duration)
+        simSeekPosition = (simSeekPosition.toLong() + dir * step).coerceIn(0L, duration.toLong()).toInt()
+        updateSeekUI(safeTimeMs(mControlWrapper.getCurrentPosition()), simSeekPosition, duration)
+    }
+
+    private fun handleTimelineKey(event: KeyEvent): Boolean {
+        if (!isInPlaybackState()) return false
+        val direction = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> -1
+            KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+            else -> return false
+        }
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> tvSlideStart(direction)
+            KeyEvent.ACTION_UP -> tvSlideStop(resumePlayback = false)
+            else -> return false
+        }
+        resetAutoHideTimer()
+        return true
     }
 
     override fun updateSeekUI(curr: Int, seekTo: Int, duration: Int) {
+        mHandler.removeCallbacks(hideSeekProgress)
         seekProgressText = "${stringForTime(seekTo)} / ${stringForTime(duration)}"
-        mHandler.removeMessages(1001)
-        mHandler.sendEmptyMessage(1000)
+    }
+
+    override fun onSeekGestureFinished(cancelled: Boolean) {
+        mHandler.removeCallbacks(hideSeekProgress)
+        if (cancelled) hideSeekProgress.run() else mHandler.postDelayed(hideSeekProgress, 600)
     }
 
     override fun onPlayStateChanged(playState: Int) {
@@ -675,6 +697,7 @@ class VodController(context: Context) : BaseController(context) {
         videoPlayState = playState
         when (playState) {
             VideoView.STATE_PREPARED -> {
+                startProgress()
                 listener?.prepared()
                 val st = mPlayerConfig?.optInt("st", 0) ?: 0
                 if (st > 0 && mControlWrapper.getCurrentPosition() < st * 1000L) {
@@ -682,10 +705,23 @@ class VodController(context: Context) : BaseController(context) {
                 }
                 mHandler.sendEmptyMessage(1004)
             }
+            VideoView.STATE_PLAYING, VideoView.STATE_PAUSED, VideoView.STATE_BUFFERED -> startProgress()
             VideoView.STATE_PLAYBACK_COMPLETED -> {
+                resetSeekControls()
                 listener?.playNext(true)
             }
+            VideoView.STATE_IDLE, VideoView.STATE_PREPARING, VideoView.STATE_ERROR,
+            VideoView.STATE_START_ABORT -> resetSeekControls()
         }
+    }
+
+    private fun resetSeekControls() {
+        stopProgress()
+        sliderSeekFraction = null
+        durationMs = 0
+        positionMs = 0
+        simSlideStart = false
+        onSeekGestureFinished(cancelled = true)
     }
 
     fun isBottomVisible(): Boolean = bottomVisible
@@ -695,6 +731,7 @@ class VodController(context: Context) : BaseController(context) {
         bottomVisible = true
         portraitTitleVisible = false
         hidePauseRoot()
+        startProgress()
         showLockView()
         resetAutoHideTimer()
     }
@@ -832,9 +869,9 @@ class VodController(context: Context) : BaseController(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.action == MotionEvent.ACTION_UP) {
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
             speedPlayEnd()
-            if (isLock) {
+            if (isLock && e.actionMasked == MotionEvent.ACTION_UP) {
                 showLockView()
                 return true
             }
@@ -907,9 +944,17 @@ class VodController(context: Context) : BaseController(context) {
         return false
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        mHandler.post(statusTickRunnable)
+        if (isInPlaybackState()) startProgress()
+    }
+
     override fun onDetachedFromWindow() {
+        resetSeekControls()
         super.onDetachedFromWindow()
         mHandler.removeCallbacks(statusTickRunnable)
+        myHandle?.let { handler -> myRunnable?.let(handler::removeCallbacks) }
         mHandler.removeCallbacks(lockRunnable)
         mHandler.removeCallbacks(portraitEpisodeTitleRunnable)
     }
@@ -1195,7 +1240,7 @@ class VodController(context: Context) : BaseController(context) {
             }
 
             AnimatedVisibility(
-                visible = !inPreviewMode && pauseVisible && !bottomVisible,
+                visible = !inPreviewMode && pauseVisible && !bottomVisible && seekProgressText == null,
                 enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.92f),
                 exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.94f),
                 modifier = Modifier.align(Alignment.Center)
@@ -1236,13 +1281,13 @@ class VodController(context: Context) : BaseController(context) {
             }
 
             AnimatedVisibility(
-                visible = seekProgressVisible && seekProgressText.isNotEmpty(),
+                visible = seekProgressText != null,
                 enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.92f),
                 exit = fadeOut(tween(150)),
                 modifier = Modifier.align(Alignment.Center)
             ) {
                 Text(
-                    text = seekProgressText,
+                    text = seekProgressText.orEmpty(),
                     color = ComposeColor.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1342,21 +1387,27 @@ class VodController(context: Context) : BaseController(context) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(currTimeText, color = ComposeColor.White, fontSize = 12.sp)
+                        val seekFraction = sliderSeekFraction
+                        val displayedPosition = if (seekFraction == null) positionMs else
+                            (durationMs * seekFraction.toDouble()).toInt()
+                        val progress = if (durationMs > 0) {
+                            seekFraction ?: (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        Text(stringForTime(displayedPosition), color = ComposeColor.White, fontSize = 12.sp)
                         Slider(
-                            value = sliderProgress,
-                            onValueChange = { v ->
-                                mIsDragging = true
-                                sliderProgress = v
-                                if (durationMs > 0) {
-                                    currTimeText = stringForTime((durationMs * v).toInt())
-                                }
-                                resetAutoHideTimer()
+                            value = progress,
+                            enabled = durationMs > 0,
+                            onValueChange = { fraction ->
+                                sliderSeekFraction = fraction
+                                myHandle?.removeCallbacks(myRunnable!!)
                             },
                             onValueChangeFinished = {
-                                mIsDragging = false
-                                if (durationMs > 0) {
-                                    mControlWrapper?.seekTo((durationMs * sliderProgress).toLong())
+                                val fraction = sliderSeekFraction
+                                sliderSeekFraction = null
+                                if (fraction != null && durationMs > 0) {
+                                    seekToPosition((durationMs * fraction.toDouble()).toInt())
                                 }
                                 resetAutoHideTimer()
                             },
@@ -1366,8 +1417,10 @@ class VodController(context: Context) : BaseController(context) {
                                 inactiveTrackColor = ComposeColor(0x44FFFFFF)
                             ),
                             modifier = Modifier.weight(1f)
+                                .semantics { contentDescription = "播放进度" }
+                                .onPreviewKeyEvent { handleTimelineKey(it.nativeKeyEvent) }
                         )
-                        Text(totalTimeText, color = FBoxColors.TextSecondary, fontSize = 12.sp)
+                        Text(stringForTime(durationMs), color = FBoxColors.TextSecondary, fontSize = 12.sp)
                     }
 
                     // Unified action chips
@@ -1471,9 +1524,9 @@ class VodController(context: Context) : BaseController(context) {
                     onAdjust = { delta -> skipDialogSeconds = (skipDialogSeconds + delta).coerceAtLeast(0) },
                     onUseCurrent = {
                         val curSec = if (activeSkipKey == "st") {
-                            (positionMs / 1000L).toInt()
+                            positionMs / 1000
                         } else {
-                            ((durationMs - positionMs).coerceAtLeast(0L) / 1000L).toInt()
+                            (durationMs - positionMs).coerceAtLeast(0) / 1000
                         }
                         skipDialogSeconds = curSec.coerceAtLeast(0)
                     },

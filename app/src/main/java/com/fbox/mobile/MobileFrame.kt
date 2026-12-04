@@ -79,6 +79,7 @@ fun MobileFrame(
 private fun title(route: String, screen: ScreenController?): String = when (route) {
     "detail" -> screen?.intent?.getStringExtra("title")?.takeIf { it.isNotBlank() } ?: "影片详情"
     "setting" -> "设置"
+    "account" -> "账号与同步"
     "history" -> "观看历史"
     "collect" -> "收藏"
     "local_file" -> "本地文件"

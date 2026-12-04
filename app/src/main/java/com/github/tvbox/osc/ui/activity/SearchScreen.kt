@@ -254,7 +254,7 @@ class SearchScreen : ScreenController() {
     }
 
     private fun refreshSearchHistoryWords() {
-        val history = Hawk.get(HawkConfig.SEARCH_HISTORY, ArrayList<String>())
+        val history = HistoryHelper.getSearchHistory()
         historyWords.clear()
         historyWords.addAll(history)
     }
@@ -458,6 +458,10 @@ class SearchScreen : ScreenController() {
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     fun refresh(event: RefreshEvent) {
+        if (event.type == RefreshEvent.TYPE_CLOUD_DATA_CHANGED) {
+            refreshSearchHistoryWords()
+            if (!showingResults) applySearchWordMode()
+        }
         if (event.type == RefreshEvent.TYPE_SEARCH_RESULT) {
             try {
                 searchData(event.obj as? AbsXml)

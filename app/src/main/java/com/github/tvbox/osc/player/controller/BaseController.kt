@@ -10,7 +10,6 @@ import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.View
 import android.view.ViewGroup
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -29,8 +28,7 @@ abstract class BaseController @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : BaseVideoController(context, attrs, defStyleAttr),
     GestureDetector.OnGestureListener,
-    GestureDetector.OnDoubleTapListener,
-    View.OnTouchListener {
+    GestureDetector.OnDoubleTapListener {
 
     private var mGestureDetector: GestureDetector? = null
     private var mAudioManager: AudioManager? = null
@@ -38,6 +36,7 @@ abstract class BaseController @JvmOverloads constructor(
     private var mStreamVolume = 0
     private var mBrightness = 0f
     private var mSeekPosition = -1
+    private var mSeekStartPosition = 0
     private var mFirstTouch = false
     private var mChangePosition = false
     private var mChangeBrightness = false
@@ -97,7 +96,6 @@ abstract class BaseController @JvmOverloads constructor(
         super.initView()
         mAudioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         mGestureDetector = GestureDetector(context, this)
-        setOnTouchListener(this)
         mSlideInfo = findViewWithTag("vod_control_slide_info")
         mLoading = findViewWithTag("vod_control_loading")
         mPauseRoot = findViewWithTag("vod_control_pause")
@@ -208,12 +206,12 @@ abstract class BaseController @JvmOverloads constructor(
     }
 
     override fun setPlayState(playState: Int) {
-        super.setPlayState(playState)
         mCurPlayState = playState
+        super.setPlayState(playState)
     }
 
     protected open fun isInPlaybackState(): Boolean {
-        return mControlWrapper != null
+        return hasControlWrapper()
                 && mCurPlayState != VideoView.STATE_ERROR
                 && mCurPlayState != VideoView.STATE_IDLE
                 && mCurPlayState != VideoView.STATE_PREPARING
@@ -230,14 +228,15 @@ abstract class BaseController @JvmOverloads constructor(
                 && (event != null && !PlayerUtils.isEdge(context, event))
     }
 
-    override fun onTouch(v: View?, event: MotionEvent?): Boolean {
-        return mGestureDetector?.onTouchEvent(event!!) ?: false
-    }
-
     /**
      * 手指按下的瞬间
      */
     override fun onDown(e: MotionEvent): Boolean {
+        mFirstTouch = false
+        mChangePosition = false
+        mChangeBrightness = false
+        mChangeVolume = false
+        mSeekPosition = -1
         if (!isInPlaybackState() // 不处于播放状态
             || !mIsGestureEnabled // 关闭了手势
             || PlayerUtils.isEdge(context, e) // 处于屏幕边沿
@@ -250,9 +249,6 @@ abstract class BaseController @JvmOverloads constructor(
             activity.window.attributes.screenBrightness
         }
         mFirstTouch = true
-        mChangePosition = false
-        mChangeBrightness = false
-        mChangeVolume = false
         return true
     }
 
@@ -296,6 +292,7 @@ abstract class BaseController @JvmOverloads constructor(
             if (mChangePosition) {
                 // 根据用户设置是否可以滑动调节进度来决定最终是否可以滑动调节进度
                 mChangePosition = mCanChangePosition
+                mSeekStartPosition = PlayerUtils.safeTimeMs(mControlWrapper.getCurrentPosition())
             }
 
             if (mChangePosition || mChangeBrightness || mChangeVolume) {
@@ -319,13 +316,12 @@ abstract class BaseController @JvmOverloads constructor(
     }
 
     protected open fun slideToChangePosition(deltaX: Float) {
-        var dx = -deltaX
         val width = measuredWidth
         val duration = PlayerUtils.safeTimeMs(mControlWrapper.getDuration())
-        val currentPosition = PlayerUtils.safeTimeMs(mControlWrapper.getCurrentPosition())
-        var position = (dx / width * 120000 + currentPosition).toInt()
-        if (position > duration) position = duration
-        if (position < 0) position = 0
+        if (width <= 0 || duration <= 0) return
+        val currentPosition = mSeekStartPosition
+        val offset = (-deltaX / width * 120_000).toLong()
+        val position = (currentPosition + offset).coerceIn(0L, duration.toLong()).toInt()
         for (next in mControlComponents.entries) {
             val component = next.key
             if (component is IGestureComponent) {
@@ -338,6 +334,12 @@ abstract class BaseController @JvmOverloads constructor(
 
     protected open fun updateSeekUI(curr: Int, seekTo: Int, duration: Int) {
     }
+
+    protected open fun seekToPosition(position: Int) {
+        mControlWrapper.seekTo(position.toLong())
+    }
+
+    protected open fun onSeekGestureFinished(cancelled: Boolean) {}
 
     protected open fun slideToChangeBrightness(deltaY: Float) {
         val activity = PlayerUtils.scanForActivity(context) ?: return
@@ -392,25 +394,19 @@ abstract class BaseController @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        // 滑动结束时事件处理
-        val detector = mGestureDetector
-        if (detector == null || !detector.onTouchEvent(event)) {
-            when (event.action) {
-                MotionEvent.ACTION_UP -> {
-                    stopSlide()
-                    if (mSeekPosition >= 0) {
-                        mControlWrapper.seekTo(mSeekPosition.toLong())
-                        mSeekPosition = -1
-                    }
-                }
-
-                MotionEvent.ACTION_CANCEL -> {
-                    stopSlide()
-                    mSeekPosition = -1
-                }
+        val handled = mGestureDetector?.onTouchEvent(event) == true
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            stopSlide()
+            val position = mSeekPosition
+            mSeekPosition = -1
+            if (position >= 0) {
+                val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL || !isInPlaybackState()
+                if (!cancelled) seekToPosition(position)
+                onSeekGestureFinished(cancelled)
+                return true
             }
         }
-        return super.onTouchEvent(event)
+        return handled || super.onTouchEvent(event)
     }
 
     private fun stopSlide() {

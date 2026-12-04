@@ -386,6 +386,7 @@ class HomeScreen : ScreenController() {
     }
 
     private fun initData() {
+        if (isDestroyed) return
         if (dataInitOk && jarInitOk) {
             loadHomeSort(false)
             if (!useCacheConfig && Hawk.get(HawkConfig.DEFAULT_LOAD_LIVE, false)) {
@@ -821,6 +822,26 @@ class HomeScreen : ScreenController() {
             RefreshEvent.TYPE_CONFIG_AUTH_CHANGED -> {
                 refreshHomeSort()
             }
+            RefreshEvent.TYPE_CLOUD_DATA_CHANGED -> {
+                val keys = (event.obj as? Set<*>)?.filterIsInstance<String>()?.toSet() ?: return
+                if ("config:${HawkConfig.HOME_REC_STYLE}" in keys) homeLayoutVersion++
+                if ("config:${HawkConfig.API_URL}" in keys) {
+                    SourceViewModel.clearRuntimeCache()
+                    ApiConfig.get().reloadSyncedSubscription()
+                    dataInitOk = false
+                    jarInitOk = false
+                    useCacheConfig = true
+                    initData()
+                } else {
+                    ApiConfig.get().applySyncedSelections(keys)
+                    if ("config:${HawkConfig.HOME_API}" in keys || "config:${HawkConfig.HOME_REC}" in keys) {
+                        refreshHomeSort()
+                    } else if (keys.any { it.startsWith("w:") } &&
+                        Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC) == 2) {
+                        loadHistoryRecommendations()
+                    }
+                }
+            }
         }
     }
 
@@ -1108,7 +1129,7 @@ class HomeScreen : ScreenController() {
     @Composable
     private fun HomeTabContent(isTv: Boolean) {
         val layoutTick = homeLayoutVersion
-        val multiColumn = remember(layoutTick) { Hawk.get(HawkConfig.HOME_REC_STYLE, false) }
+        val multiColumn = remember(layoutTick) { Hawk.get(HawkConfig.HOME_REC_STYLE, true) }
         val cols = remember(layoutTick, isTv, homeRecStyle) {
             if (!multiColumn) 1
             else if (isTv) 5

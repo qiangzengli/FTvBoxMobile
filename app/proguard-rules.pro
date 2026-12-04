@@ -253,6 +253,7 @@
 -keep class com.whl.quickjs.** {*;}
 # 支持影视的ali相关的jar
 -keep class com.google.gson.**{*;}
+-keepclassmembers class com.github.tvbox.osc.bean.VodInfo { <fields>; }
 # Zxing
 -keep class com.google.zxing.**{*;}
 -keepclassmembers enum * {

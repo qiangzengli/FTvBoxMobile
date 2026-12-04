@@ -2,6 +2,8 @@ package com.github.tvbox.osc.base
 
 import android.app.Activity
 import androidx.multidex.MultiDexApplication
+import com.fbox.mobile.sync.AccountProfiles
+import com.fbox.mobile.sync.AccountSync
 import com.github.catvod.crawler.JsLoader
 import com.github.tvbox.osc.bean.VodInfo
 import com.github.tvbox.osc.data.AppDataManager
@@ -28,6 +30,7 @@ class App : MultiDexApplication() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        AccountProfiles.init(this)
         initParams()
         // OKGo
         OkGoHelper.init()
@@ -36,20 +39,21 @@ class App : MultiDexApplication() {
         ControlManager.init(this)
         // 初始化数据库
         AppDataManager.init()
+        AccountSync.init()
         PlayerHelper.init()
         QuickJSLoader.init()
         FileUtils.cleanPlayerCache()
     }
 
     private fun initParams() {
-        Hawk.init(this).build()
+        AccountProfiles.initializeHawk()
         Hawk.put(HawkConfig.DEBUG_OPEN, false)
         Hawk.put(HawkConfig.PLAYER_IS_LIVE, false)
-        if (!Hawk.contains(HawkConfig.HOME_REC_STYLE)) Hawk.put(HawkConfig.HOME_REC_STYLE, true)
-        if (!Hawk.contains(HawkConfig.PLAY_TYPE)) {
-            Hawk.put(HawkConfig.PLAY_TYPE, 2)
-        } else if (Hawk.get(HawkConfig.PLAY_TYPE, 2) == 0) {
-            Hawk.put(HawkConfig.PLAY_TYPE, 2)
+        if (AccountProfiles.profile.isEmpty()) {
+            if (!Hawk.contains(HawkConfig.HOME_REC_STYLE)) Hawk.put(HawkConfig.HOME_REC_STYLE, true)
+            if (!Hawk.contains(HawkConfig.PLAY_TYPE) || Hawk.get(HawkConfig.PLAY_TYPE, 2) == 0) {
+                Hawk.put(HawkConfig.PLAY_TYPE, 2)
+            }
         }
     }
 

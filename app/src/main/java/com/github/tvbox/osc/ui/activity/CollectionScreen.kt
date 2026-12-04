@@ -121,7 +121,7 @@ class CollectionScreen : ScreenController() {
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     fun refresh(event: RefreshEvent) {
-        if (event.type == RefreshEvent.TYPE_HISTORY_REFRESH) {
+        if (event.type == RefreshEvent.TYPE_HISTORY_REFRESH || event.type == RefreshEvent.TYPE_CLOUD_DATA_CHANGED) {
             initData()
         }
     }

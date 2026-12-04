@@ -5,6 +5,12 @@ plugins {
     id 'kotlin-kapt'
 }
 
+def syncServerUrl = providers.gradleProperty('fboxSyncUrl')
+        .orElse('https://139.196.175.138/fbox-sync').get()
+if (!new URI(syncServerUrl).with { scheme == 'https' && host && !userInfo && !query && !fragment }) {
+    throw new GradleException('fboxSyncUrl must be an HTTPS base URL')
+}
+
 android {
     namespace 'com.github.tvbox.osc'
     compileSdk 36
@@ -12,8 +18,9 @@ android {
         applicationId 'com.fbox.fbox'
         minSdk 23
         targetSdk 28
-        versionCode 7
-        versionName '2.1.4-mobile'
+        versionCode 8
+        versionName '2.1.5-mobile'
+        buildConfigField 'String', 'FBOX_SYNC_URL', groovy.json.JsonOutput.toJson(syncServerUrl)
         multiDexEnabled true
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
         javaCompileOptions {
@@ -24,6 +31,11 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     sourceSets.main.java.srcDirs += 'src/normal/java'
+    if (providers.gradleProperty('fboxSyncTestsOnly').isPresent()) {
+        sourceSets.androidTest.java.setSrcDirs(['src/syncAndroidTest/java'])
+    } else {
+        sourceSets.androidTest.java.srcDir 'src/syncAndroidTest/java'
+    }
     buildFeatures { compose true; buildConfig true }
     testOptions { animationsDisabled = true }
     signingConfigs {
@@ -44,9 +56,9 @@ android {
     }
     applicationVariants.all { variant ->
         if (variant.buildType.name == 'release') {
-            def buildDate = new Date().format('yyyyMMdd', TimeZone.getDefault())
+            def buildTimestamp = new Date().format('yyyyMMdd-HHmmss', TimeZone.getDefault())
             variant.outputs.all { output ->
-                output.outputFileName = "FBox-${variant.versionName}-${buildDate}.apk"
+                output.outputFileName = "FBox-${variant.versionName}-${buildTimestamp}.apk"
             }
         }
     }

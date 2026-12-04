@@ -1,0 +1,27 @@
+[Unit]
+Description=FBox account and sync API
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=fbox-sync
+StateDirectoryMode=0700
+Environment=FBOX_ADDR=127.0.0.1:17870
+Environment=FBOX_DB=/var/lib/fbox-sync/fbox.db
+Environment=FBOX_TRUST_LOOPBACK_PROXY=true
+ExecStart=/opt/fbox-sync/fbox-sync
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

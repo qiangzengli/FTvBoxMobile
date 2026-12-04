@@ -91,6 +91,7 @@ class ApiConfig private constructor() {
     private val jarLoadExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val danmuSearchExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val warmedSearchSpiderKeys: MutableSet<String> = HashSet()
+    @Volatile private var retired = false
 
     private val userAgent = "okhttp/3.15"
 
@@ -121,6 +122,18 @@ class ApiConfig private constructor() {
                 }
             }
             return instance!!
+        }
+
+        @Synchronized
+        internal fun discardAccountState() {
+            instance?.let { old ->
+                old.retired = true
+                old.configLoadExecutor.shutdownNow()
+                old.jarLoadExecutor.shutdownNow()
+                old.danmuSearchExecutor.shutdownNow()
+                old.clearLoader()
+            }
+            instance = null
         }
 
         @JvmStatic
@@ -276,6 +289,7 @@ class ApiConfig private constructor() {
 
         fetchConfigAsync(apiUrl, configUrl, configKey, object : ConfigFetchCallback {
             override fun success(json: String) {
+                if (apiUrl != Hawk.get(HawkConfig.API_URL, "")) return
                 try {
                     if (switchApiCollectionIfNeeded(apiUrl, json)) {
                         FileUtils.saveCache(cache, json)
@@ -293,6 +307,7 @@ class ApiConfig private constructor() {
             }
 
             override fun error(error: String) {
+                if (apiUrl != Hawk.get(HawkConfig.API_URL, "")) return
                 if (cache.exists()) {
                     try {
                         val json = readConfigFile(cache)
@@ -341,6 +356,10 @@ class ApiConfig private constructor() {
         }
         fetchConfigAsync(liveApiUrl, liveApiConfigUrl, liveConfigKey, object : ConfigFetchCallback {
             override fun success(json: String) {
+                if (liveApiUrl != currentLiveApiUrl()) {
+                    loadLiveConfig(useCache, callback)
+                    return
+                }
                 try {
                     parseLiveConfigContent(liveApiUrl, json)
                     if (!hasLiveConfigResult()) {
@@ -357,6 +376,10 @@ class ApiConfig private constructor() {
             }
 
             override fun error(error: String) {
+                if (liveApiUrl != currentLiveApiUrl()) {
+                    loadLiveConfig(useCache, callback)
+                    return
+                }
                 if (live_cache.exists()) {
                     try {
                         parseLiveConfigContent(liveApiUrl, live_cache)
@@ -378,11 +401,11 @@ class ApiConfig private constructor() {
         return liveChannelGroupList.isNotEmpty()
     }
 
-    fun shouldReloadLiveConfig(): Boolean {
-        var apiUrl = Hawk.get(HawkConfig.LIVE_API_URL, "")
-        if (apiUrl.isEmpty()) apiUrl = Hawk.get(HawkConfig.API_URL, "")
-        return liveChannelGroupList.isEmpty() || apiUrl != loadedLiveConfigUrl
-    }
+    private fun currentLiveApiUrl(): String = Hawk.get(HawkConfig.LIVE_API_URL, "")
+        .ifEmpty { Hawk.get(HawkConfig.API_URL, "") }
+
+    fun shouldReloadLiveConfig(): Boolean =
+        liveChannelGroupList.isEmpty() || currentLiveApiUrl() != loadedLiveConfigUrl
 
     fun loadJar(useCache: Boolean, spider: String, callback: LoadConfigCallback) {
         loadJar(useCache, spider, callback, 0)
@@ -430,6 +453,7 @@ class ApiConfig private constructor() {
             val finalResult = result
             val finalError = error
             mainHandler.post {
+                if (retired) return@post
                 if (TextUtils.isEmpty(finalError)) {
                     callback.success(finalResult)
                 } else {
@@ -448,6 +472,7 @@ class ApiConfig private constructor() {
                 LOG.e("echo---jar Loader threw exception: ${th.message}")
             }
             mainHandler.post {
+                if (retired) return@post
                 callback.complete(success)
             }
         }
@@ -514,6 +539,7 @@ class ApiConfig private constructor() {
             val finalResult = result
             val finalError = error
             mainHandler.post {
+                if (retired) return@post
                 callback.complete(finalResult, finalError)
             }
         }
@@ -719,6 +745,13 @@ class ApiConfig private constructor() {
         parseBeanList.clear()
         searchSourceBeanList = ArrayList()
         Hawk.put(HawkConfig.LIVE_GROUP_LIST, JsonArray())
+    }
+
+    internal fun reloadSyncedSubscription() {
+        resetConfigData()
+        mHomeSource = null
+        mDefaultParse = null
+        loadedLiveConfigUrl = ""
     }
 
     private fun clearApiLinesIfUnmatched(apiUrl: String) {
@@ -1701,6 +1734,20 @@ class ApiConfig private constructor() {
 
     fun getHomeSourceBean(): SourceBean {
         return mHomeSource ?: emptyHome
+    }
+
+    internal fun applySyncedSelections(keys: Set<String>) {
+        if ("config:${HawkConfig.HOME_API}" in keys) {
+            sourceBeanList[Hawk.get(HawkConfig.HOME_API, "")]?.let { mHomeSource = it }
+        }
+        if ("config:${HawkConfig.DEFAULT_PARSE}" in keys) {
+            val name = Hawk.get(HawkConfig.DEFAULT_PARSE, "")
+            parseBeanList.firstOrNull { it.getName() == name }?.let { next ->
+                mDefaultParse?.setDefault(false)
+                mDefaultParse = next
+                next.setDefault(true)
+            }
+        }
     }
 
     fun getChannelGroupList(): List<LiveChannelGroup> {

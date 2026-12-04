@@ -1,5 +1,7 @@
 package com.github.tvbox.osc.util
 
+import com.fbox.mobile.sync.AccountProfiles
+import com.fbox.mobile.sync.LocalSyncData
 import com.orhanobut.hawk.Hawk
 import java.util.ArrayList
 
@@ -23,7 +25,16 @@ object HistoryHelper {
     }
 
     @JvmStatic
+    fun getSearchHistory(): List<String> = if (AccountProfiles.profile.isEmpty()) {
+        Hawk.get(HawkConfig.SEARCH_HISTORY, ArrayList<String>())
+    } else LocalSyncData.searchHistory()
+
+    @JvmStatic
     fun setSearchHistory(title: String) {
+        if (AccountProfiles.profile.isNotEmpty()) {
+            LocalSyncData.addSearch(title)
+            return
+        }
         val history = Hawk.get(HawkConfig.SEARCH_HISTORY, ArrayList<String>())
         history.remove(title)
         history.add(0, title)
@@ -35,7 +46,8 @@ object HistoryHelper {
 
     @JvmStatic
     fun clearSearchHistory() {
-        Hawk.put(HawkConfig.SEARCH_HISTORY, ArrayList<String>())
+        if (AccountProfiles.profile.isEmpty()) Hawk.put(HawkConfig.SEARCH_HISTORY, ArrayList<String>())
+        else LocalSyncData.clearSearches()
     }
 
     @JvmStatic

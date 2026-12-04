@@ -21,6 +21,15 @@ interface CacheDao {
     @Query("select *from cache where `key`=:key")
     fun getCache(key: String): Cache?
 
+    @Query("SELECT * FROM cache WHERE length(`key`) = 32 AND length(data) BETWEEN 45 AND 100")
+    fun getProgressCandidates(): List<Cache>
+
+    @Query("SELECT * FROM cache WHERE `key` LIKE 'local:%'")
+    fun getLocalProgress(): List<Cache>
+
+    @Query("SELECT * FROM cache WHERE length(`key`) = 32")
+    fun syncCandidates(): List<Cache>
+
     @Delete
     fun delete(cache: Cache): Int
 

@@ -1,6 +1,8 @@
 package com.github.tvbox.osc.cache
 
 import android.text.TextUtils
+import com.fbox.mobile.sync.AccountProfiles
+import com.fbox.mobile.sync.AccountSync
 import com.github.tvbox.osc.bean.VodInfo
 import com.github.tvbox.osc.data.AppDataManager
 import com.github.tvbox.osc.util.HawkConfig
@@ -55,6 +57,7 @@ object RoomDataManger {
         record.updateTime = System.currentTimeMillis()
         record.dataJson = getVodInfoGson().toJson(vodInfo)
         dao.insert(record)
+        AccountSync.changed()
     }
 
     @JvmStatic
@@ -80,6 +83,7 @@ object RoomDataManger {
         val record = AppDataManager.get().getVodRecordDao().getVodRecord(sourceKey, vodInfo.id)
         if (record != null) {
             AppDataManager.get().getVodRecordDao().delete(record)
+            AccountSync.changed()
         }
     }
 
@@ -115,7 +119,7 @@ object RoomDataManger {
                 }
             }
         }
-        if (dao.getCount() > hisNum) {
+        if (AccountProfiles.profile.isEmpty() && dao.getCount() > hisNum) {
             dao.reserver(hisNum)
         }
         val size = minOf(vodInfoList.size, minOf(limit, hisNum))
@@ -160,11 +164,13 @@ object RoomDataManger {
         newRecord.name = vodInfo.name
         newRecord.pic = vodInfo.pic
         AppDataManager.get().getVodCollectDao().insert(newRecord)
+        AccountSync.changed()
     }
 
     @JvmStatic
     fun deleteVodCollect(id: Int) {
         AppDataManager.get().getVodCollectDao().delete(id)
+        AccountSync.changed()
     }
 
     @JvmStatic
@@ -172,17 +178,20 @@ object RoomDataManger {
         val record = AppDataManager.get().getVodCollectDao().getVodCollect(sourceKey, vodInfo.id)
         if (record != null) {
             AppDataManager.get().getVodCollectDao().delete(record)
+            AccountSync.changed()
         }
     }
 
     @JvmStatic
     fun deleteVodCollectAll() {
         AppDataManager.get().getVodCollectDao().deleteAll()
+        AccountSync.changed()
     }
 
     @JvmStatic
     fun deleteVodRecordAll() {
         AppDataManager.get().getVodRecordDao().deleteAll()
+        AccountSync.changed()
     }
 
     @JvmStatic

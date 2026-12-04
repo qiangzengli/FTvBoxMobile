@@ -1093,6 +1093,9 @@ class LiveScreen : ScreenController() {
 
     override fun onResume() {
         super.onResume()
+        if (ApiConfig.get().shouldReloadLiveConfig() && !loadingLiveConfigOnEnter) {
+            withVodConfig { initLiveChannelList() }
+        }
         videoView.resume()
     }
 

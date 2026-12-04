@@ -1,5 +1,7 @@
 package com.github.tvbox.osc.ui.dialog
 
+import com.fbox.mobile.sync.AccountProfiles
+
 import com.github.tvbox.osc.base.findHostActivity
 import android.content.Context
 import android.content.Intent
@@ -133,13 +135,12 @@ class BackupDialog(context: Context) : BaseDialog(context) {
                         val hawkJson = String(data, charset("UTF-8"))
                         val jsonObject = JSONObject(hawkJson)
                         val it = jsonObject.keys()
-                        val sharedPreferences = App.getInstance().getSharedPreferences("Hawk2", Context.MODE_PRIVATE)
+                        val sharedPreferences = AccountProfiles.preferences()
                         while (it.hasNext()) {
                             val key = it.next()
                             val value = jsonObject.getString(key)
                             if (key == "cipher_key") {
-                                App.getInstance().getSharedPreferences("crypto.KEY_256", Context.MODE_PRIVATE)
-                                    .edit().putString(key, value).commit()
+                                AccountProfiles.cryptoPreferences().edit().putString(key, value).commit()
                             } else {
                                 sharedPreferences.edit().putString(key, value).commit()
                             }
@@ -183,12 +184,12 @@ class BackupDialog(context: Context) : BaseDialog(context) {
             backup.mkdirs()
             val db = File(backup, "sqlite")
             if (AppDataManager.backup(db)) {
-                var sharedPreferences = App.getInstance().getSharedPreferences("Hawk2", Context.MODE_PRIVATE)
+                var sharedPreferences = AccountProfiles.preferences()
                 val jsonObject = JSONObject()
-                for (key in sharedPreferences.all.keys) {
-                    jsonObject.put(key, sharedPreferences.getString(key, ""))
+                for ((key, value) in sharedPreferences.all) {
+                    if (value is String) jsonObject.put(key, value)
                 }
-                sharedPreferences = App.getInstance().getSharedPreferences("crypto.KEY_256", Context.MODE_PRIVATE)
+                sharedPreferences = AccountProfiles.cryptoPreferences()
                 for (key in sharedPreferences.all.keys) {
                     jsonObject.put(key, sharedPreferences.getString(key, ""))
                 }

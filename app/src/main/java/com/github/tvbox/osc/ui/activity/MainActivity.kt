@@ -26,8 +26,18 @@ import androidx.navigation.compose.*
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.fbox.mobile.MobileFrame
 import com.fbox.mobile.auth.ConfigWebLoginScreen
+import com.fbox.mobile.sync.AccountProfiles
+import com.fbox.mobile.sync.AccountScreen
+import com.fbox.mobile.sync.AccountSync
+import com.github.tvbox.osc.api.ApiConfig
+import com.github.tvbox.osc.base.App
 import com.github.tvbox.osc.base.ScreenController
 import com.github.tvbox.osc.util.AppManager
+import com.github.tvbox.osc.util.HawkConfig
+import com.github.tvbox.osc.util.OkGoHelper
+import com.github.tvbox.osc.viewmodel.SourceViewModel
+import com.orhanobut.hawk.Hawk
+import tv.danmaku.ijk.media.player.IjkMediaPlayer
 import java.util.UUID
 
 class ScreenEntryState(val state: SavedStateHandle) : ViewModel()
@@ -54,7 +64,7 @@ class MainActivity : ComponentActivity() {
         "detail" to { DetailScreen() }, "setting" to { SettingsScreen() },
         "history" to { HistoryScreen() }, "collect" to { CollectionScreen() },
         "local_file" to { LocalFileScreen() }, "push" to { PushScreen() },
-        "web_login" to { ConfigWebLoginScreen() }
+        "web_login" to { ConfigWebLoginScreen() }, "account" to { AccountScreen() }
     )
     private val classes = mapOf(
         HomeScreen::class.java.name to "home", SearchScreen::class.java.name to "search",
@@ -62,7 +72,7 @@ class MainActivity : ComponentActivity() {
         DetailScreen::class.java.name to "detail", SettingsScreen::class.java.name to "setting",
         HistoryScreen::class.java.name to "history", CollectionScreen::class.java.name to "collect",
         LocalFileScreen::class.java.name to "local_file", PushScreen::class.java.name to "push",
-        ConfigWebLoginScreen::class.java.name to "web_login"
+        ConfigWebLoginScreen::class.java.name to "web_login", AccountScreen::class.java.name to "account"
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -119,6 +129,32 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AccountProfiles.beforeSwitch = {
+            screens.values.toList().forEach { screen -> screen.destroy() }
+            screens.clear()
+            states.clear()
+            currentScreen = null
+            App.getInstance().vodInfo = null
+            HawkConfig.hotVodDelete = false
+            ApiConfig.discardAccountState()
+            SourceViewModel.clearRuntimeCache()
+        }
+        AccountProfiles.afterSwitch = {
+            OkGoHelper.reloadDns()
+            IjkMediaPlayer.toggleDotPort(Hawk.get(HawkConfig.DOH_URL, 0) > 0)
+            navigate("home", Bundle().apply { putBoolean("useCache", true) }, reset = true)
+            navigate("account")
+        }
+        AccountSync.foreground(true)
+    }
+
+    override fun onStop() {
+        AccountSync.foreground(false)
+        super.onStop()
     }
 
     private fun controller(entry: NavBackStackEntry, factory: () -> ScreenController): ScreenController {
@@ -241,6 +277,8 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
     override fun onDestroy() {
+        AccountProfiles.beforeSwitch = {}
+        AccountProfiles.afterSwitch = {}
         screens.values.toList().forEach { it.destroy() }
         screens.clear()
         AppManager.getInstance().finishActivity(this)

@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew the Let's Encrypt certificate for FBox Sync
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/fbox-sync/certbot/bin/certbot renew --non-interactive --cert-name fbox-sync-ip --deploy-hook "/usr/bin/systemctl reload nginx"

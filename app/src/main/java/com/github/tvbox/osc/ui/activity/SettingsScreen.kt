@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fbox.mobile.sync.AccountScreen
+import com.fbox.mobile.sync.AccountSync
 import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.api.DanmakuApi
 import com.github.tvbox.osc.base.ScreenController
@@ -74,6 +77,8 @@ import com.lzy.okgo.callback.FileCallback
 import com.lzy.okgo.model.Response
 import com.orhanobut.hawk.Hawk
 import org.greenrobot.eventbus.EventBus
+import org.greenrobot.eventbus.Subscribe
+import org.greenrobot.eventbus.ThreadMode
 import tv.danmaku.ijk.media.player.IjkMediaPlayer
 import java.io.File
 import java.io.FileOutputStream
@@ -139,6 +144,7 @@ class SettingsScreen : ScreenController() {
         val isTv = ScreenUtils.isTv(this)
         val portrait = !isTv && isPhonePortrait()
         val firstFocus = remember { FocusRequester() }
+        val accountStatus by AccountSync.status.collectAsState()
 
         LaunchedEffect(isTv) {
             if (isTv) runCatching { firstFocus.requestFocus() }
@@ -153,6 +159,9 @@ class SettingsScreen : ScreenController() {
                     .padding(horizontal = if (isTv) 20.dp else 14.dp, vertical = if (isTv) 16.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                SettingRowItem("账号与同步", accountStatus.session?.username ?: "未登录") {
+                    jumpActivity(AccountScreen::class.java)
+                }
                 if (portrait) {
                     SettingRowItem("配置地址", apiUrlText, onClick = { showApiDialog() })
                     SettingRowItem("配置历史", "", onClick = ::openApiHistory)
@@ -298,6 +307,7 @@ class SettingsScreen : ScreenController() {
     }
 
     override fun init() {
+        EventBus.getDefault().register(this)
         currentApi = Hawk.get(HawkConfig.API_URL, "")
         homeRec = Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC)
         currentLiveApi = Hawk.get(HawkConfig.LIVE_API_URL, "")
@@ -311,7 +321,7 @@ class SettingsScreen : ScreenController() {
         homeSourceText = ApiConfig.get().getHomeSourceBean().name ?: ""
         nextEnterText = if (Hawk.get(HawkConfig.DEFAULT_LOAD_LIVE, false)) "直播" else "点播"
         homeRecText = getHomeRecName(Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC))
-        homeLayoutText = if (Hawk.get(HawkConfig.HOME_REC_STYLE, false)) "多列海报" else "单列列表"
+        homeLayoutText = if (Hawk.get(HawkConfig.HOME_REC_STYLE, true)) "多列海报" else "单列列表"
         searchViewText = if (Hawk.get(HawkConfig.SEARCH_VIEW, 0) == 0) "文字列表" else "缩略图"
         fastSearchText = if (Hawk.get(HawkConfig.FAST_SEARCH_MODE, true)) "开启" else "关闭"
         playerText = PlayerHelper.getPlayerName(Hawk.get(HawkConfig.PLAY_TYPE, 2))
@@ -575,7 +585,7 @@ class SettingsScreen : ScreenController() {
             }
 
             override fun getDisplay(valItem: String): String = valItem
-        }, SelectDialogAdapter.stringDiff, modes, if (Hawk.get(HawkConfig.HOME_REC_STYLE, false)) 1 else 0)
+        }, SelectDialogAdapter.stringDiff, modes, if (Hawk.get(HawkConfig.HOME_REC_STYLE, true)) 1 else 0)
         dialog.show()
     }
 
@@ -899,8 +909,19 @@ class SettingsScreen : ScreenController() {
 
     override fun onDestroy() {
         apiDialog?.dismiss()
+        EventBus.getDefault().unregister(this)
         callback = null
         super.onDestroy()
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    fun onCloudDataChanged(event: RefreshEvent) {
+        if (event.type != RefreshEvent.TYPE_CLOUD_DATA_CHANGED) return
+        val keys = event.obj as? Set<*> ?: return
+        if ("config:${HawkConfig.API_URL}" in keys) currentApi = Hawk.get(HawkConfig.API_URL, "")
+        if ("config:${HawkConfig.LIVE_API_URL}" in keys) currentLiveApi = Hawk.get(HawkConfig.LIVE_API_URL, "")
+        if ("config:${HawkConfig.HOME_REC}" in keys) homeRec = Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC)
+        refreshAllState()
     }
 
     private fun createBundle(): Bundle = Bundle().apply { putBoolean("useCache", true) }

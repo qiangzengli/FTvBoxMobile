@@ -1,5 +1,6 @@
 package com.github.tvbox.osc.ui.section
 
+import com.fbox.mobile.LocalVideos
 import android.annotation.SuppressLint
 import android.annotation.TargetApi
 import android.app.Activity
@@ -297,7 +298,17 @@ open class PlaybackSection : ScreenSection() {
             e.printStackTrace()
         }
         val skip = st * 1000L
-        val theCache = CacheManager.getCache(MD5.string2MD5(url)) ?: return skip
+        val cacheKey = progressCacheKey(url)
+        var cached = CacheManager.getCache(cacheKey)
+        if (cached == null && url.startsWith("local:")) {
+            val legacyKey = MD5.string2MD5(url.removePrefix("local:"))
+            cached = CacheManager.getCache(legacyKey)
+            if (cached is Number) {
+                CacheManager.save(cacheKey, cached.toLong())
+                CacheManager.delete(legacyKey, 0)
+            }
+        }
+        val theCache = cached ?: return skip
         var rec: Long = 0
         when (theCache) {
             is Long -> rec = theCache
@@ -313,6 +324,9 @@ open class PlaybackSection : ScreenSection() {
         }
         return maxOf(rec, skip)
     }
+
+    private fun progressCacheKey(key: String): String =
+        if (key.startsWith("local:")) "local:" + MD5.string2MD5(key.removePrefix("local:")) else MD5.string2MD5(key)
 
     private fun initView() {
         EventBus.getDefault().register(this)
@@ -346,7 +360,7 @@ open class PlaybackSection : ScreenSection() {
 
         val progressManager = object : ProgressManager() {
             override fun saveProgress(url: String, progress: Long) {
-                CacheManager.save(MD5.string2MD5(url), progress)
+                CacheManager.save(progressCacheKey(url), progress)
                 if (webPlayUrl != null && progress > 0) {
                     markPlaybackStarted()
                     hideTipOnUiThread()
@@ -413,7 +427,7 @@ open class PlaybackSection : ScreenSection() {
                 val preProgressKey = progressKey
                 this@PlaybackSection.playNext(rmProgress)
                 if (rmProgress && preProgressKey != null) {
-                    CacheManager.delete(MD5.string2MD5(preProgressKey), 0)
+                    CacheManager.delete(progressCacheKey(preProgressKey), 0)
                 }
             }
 
@@ -1908,7 +1922,7 @@ open class PlaybackSection : ScreenSection() {
             if (reusePlayer) {
                 val previousPosition = mVideoView?.getCurrentPosition() ?: 0
                 if (previousPosition > 0 && !TextUtils.isEmpty(progressKey)) {
-                    CacheManager.save(MD5.string2MD5(progressKey ?: ""), previousPosition)
+                    CacheManager.save(progressCacheKey(progressKey.orEmpty()), previousPosition)
                 }
                 val mediaPlayer = mVideoView?.getMediaPlayer()
                 mediaPlayer?.stop()
@@ -1918,10 +1932,11 @@ open class PlaybackSection : ScreenSection() {
         }
         ImgUtil.clearMemoryCache()
         subtitleCacheKey = currentVod.sourceKey + "-" + currentVod.id + "-" + currentVod.playFlag + "-" + currentVod.playIndex + "-" + vs.name + "-subt"
-        progressKey = currentVod.sourceKey + currentVod.id + currentVod.playFlag + currentVod.playIndex + vs.name
+        val progressIdentity = currentVod.sourceKey + currentVod.id + currentVod.playFlag + currentVod.playIndex + vs.name
+        progressKey = if (currentVod.sourceKey == LocalVideos.SOURCE) "local:$progressIdentity" else progressIdentity
         startResolvePlayUrlTimeout()
         if (reset) {
-            CacheManager.delete(MD5.string2MD5(progressKey ?: ""), 0)
+            CacheManager.delete(progressCacheKey(progressKey.orEmpty()), 0)
             CacheManager.delete(MD5.string2MD5(subtitleCacheKey ?: ""), 0)
         } else {
             inheritProgressIfNeeded()
@@ -1977,9 +1992,9 @@ open class PlaybackSection : ScreenSection() {
             if (TextUtils.isEmpty(inheritProgressKey) || TextUtils.isEmpty(progressKey)) return
             if (TextUtils.equals(inheritProgressKey, progressKey)) return
             if (inheritProgress <= 0) return
-            val targetCache = CacheManager.getCache(MD5.string2MD5(progressKey ?: ""))
+            val targetCache = CacheManager.getCache(progressCacheKey(progressKey.orEmpty()))
             if (targetCache == null) {
-                CacheManager.save(MD5.string2MD5(progressKey ?: ""), inheritProgress)
+                CacheManager.save(progressCacheKey(progressKey.orEmpty()), inheritProgress)
             }
         } finally {
             inheritProgressKey = null

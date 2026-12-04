@@ -20,7 +20,7 @@ adb -s 设备序列号 install -r app/build/outputs/apk/debug/app-debug.apk
 
 Homebrew JDK 可以使用 `/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home`。不要使用 Java 25 运行该构建。
 
-应用 ID 延续 `com.fbox.fbox`，版本为 `2.1.4-mobile`，版本代码为 7。调试包使用本机 Android 调试签名；签名不同不能直接覆盖。
+应用 ID 延续 `com.fbox.fbox`，当前版本为 `2.1.5-mobile`，版本代码为 8。调试包使用本机 Android 调试签名；签名不同不能直接覆盖。
 
 ### Release 安装包
 
@@ -48,6 +48,10 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 17)
 - 订阅配置中心的扫码登录卡片改为手机登录面板：尝试向对应 App 打开当前授权链接，订阅确认登录信息保存后更新页面；未安装或不支持链接时可选择浏览器、官方网页登录或粘贴凭据。注册卡片直接打开注册页面。支持范围和第三方限制见 [手机授权接口](docs/mobile-auth.md)。
 - 本地视频使用 Android 系统文件选择器，直接读取授权的文档 URI；订阅配置也使用系统文件选择器，导入到应用专属目录。
 - 与 java64 基准一致，本构建没有 Python flavor。
+
+## 账号与云同步
+
+在 **设置 → 账号与同步** 注册或登录，可在同一账号的设备间同步观看历史、续播进度、搜索词、收藏和常用配置。安装包预填默认服务地址。自建服务可在登录前填写，构建时也可用 `-PfboxSyncUrl=https://your-domain.example` 指定。Go 服务、部署步骤和双设备测试见 [同步服务文档](server/README.md)。
 
 ## 验证
 

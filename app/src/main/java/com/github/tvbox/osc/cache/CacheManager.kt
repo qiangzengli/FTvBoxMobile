@@ -1,5 +1,6 @@
 package com.github.tvbox.osc.cache
 
+import com.fbox.mobile.sync.AccountSync
 import com.github.tvbox.osc.data.AppDataManager
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -14,7 +15,7 @@ import java.io.ObjectOutputStream
  */
 object CacheManager {
     //反序列,把二进制数据转换成java object对象
-    private fun toObject(data: ByteArray): Any? {
+    internal fun toObject(data: ByteArray): Any? {
         var bais: ByteArrayInputStream? = null
         var ois: ObjectInputStream? = null
         return try {
@@ -35,7 +36,7 @@ object CacheManager {
     }
 
     //序列化存储数据需要转换成二进制
-    private fun <T> toByteArray(body: T): ByteArray {
+    internal fun <T> toByteArray(body: T): ByteArray {
         var baos: ByteArrayOutputStream? = null
         var oos: ObjectOutputStream? = null
         return try {
@@ -63,6 +64,7 @@ object CacheManager {
         cache.key = key
         cache.data = toByteArray(body)
         AppDataManager.get().getCacheDao().delete(cache)
+        if (body is Number && key.length == 32) AccountSync.changed()
     }
 
     @JvmStatic
@@ -71,6 +73,7 @@ object CacheManager {
         cache.key = key
         cache.data = toByteArray(body)
         AppDataManager.get().getCacheDao().save(cache)
+        if (body is Number && key.length == 32) AccountSync.changed()
     }
 
     @JvmStatic

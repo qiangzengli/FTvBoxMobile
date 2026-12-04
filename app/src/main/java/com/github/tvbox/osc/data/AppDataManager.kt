@@ -7,6 +7,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.fbox.mobile.sync.AccountProfiles
 import com.github.tvbox.osc.base.App
 import com.github.tvbox.osc.util.FileUtils
 import java.io.File
@@ -24,7 +25,7 @@ class AppDataManager private constructor() {
         private const val DB_FILE_VERSION = 3
         private const val DB_NAME = "tvbox"
         private var manager: AppDataManager? = null
-        private var dbInstance: AppDataBase? = null
+        private val databases = mutableMapOf<String, AppDataBase>()
 
         @JvmStatic
         fun init() {
@@ -97,17 +98,21 @@ class AppDataManager private constructor() {
             }
         }
 
-        fun dbPath(): String {
-            return "$DB_NAME.v$DB_FILE_VERSION.db"
-        }
+        fun dbPath(): String = dbPath(AccountProfiles.profile)
+
+        private fun dbPath(profile: String): String =
+            if (profile.isEmpty()) "$DB_NAME.v$DB_FILE_VERSION.db" else "$DB_NAME.v$DB_FILE_VERSION.$profile.db"
 
         @JvmStatic
-        fun get(): AppDataBase {
+        fun get(): AppDataBase = get(AccountProfiles.profile)
+
+        @Synchronized
+        internal fun get(profile: String): AppDataBase {
             if (manager == null) {
                 throw RuntimeException("AppDataManager is no init")
             }
-            if (dbInstance == null) {
-                dbInstance = Room.databaseBuilder(App.getInstance(), AppDataBase::class.java, dbPath())
+            return databases.getOrPut(profile) {
+                Room.databaseBuilder(App.getInstance(), AppDataBase::class.java, dbPath(profile))
                     .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
@@ -121,15 +126,13 @@ class AppDataManager private constructor() {
                     .allowMainThreadQueries()
                     .build()
             }
-            return dbInstance!!
         }
 
         @Throws(IOException::class)
         @JvmStatic
+        @Synchronized
         fun backup(path: File): Boolean {
-            if (dbInstance != null && dbInstance!!.isOpen) {
-                dbInstance!!.close()
-            }
+            databases.remove(AccountProfiles.profile)?.close()
             val db = App.getInstance().getDatabasePath(dbPath())
             return if (db.exists()) {
                 FileUtils.copyFile(db, path)
@@ -141,10 +144,10 @@ class AppDataManager private constructor() {
 
         @Throws(IOException::class)
         @JvmStatic
+        @Synchronized
         fun restore(path: File): Boolean {
-            if (dbInstance != null && dbInstance!!.isOpen) {
-                dbInstance!!.close()
-            }
+            if (!path.isFile) return false
+            databases.remove(AccountProfiles.profile)?.close()
             val db = App.getInstance().getDatabasePath(dbPath())
             if (db.exists()) {
                 db.delete()

@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import com.fbox.mobile.ScreenScenario
+import androidx.test.espresso.Espresso.pressBack
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
@@ -25,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.github.tvbox.osc.bean.SourceBean
 import com.github.tvbox.osc.ui.activity.SettingsScreen
+import com.github.tvbox.osc.util.ScreenUtils
 import org.hamcrest.Matchers.containsString
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -87,7 +89,11 @@ class AuthUiTest {
             onView(withText("粘贴 Cookie")).inRoot(isDialog()).check(matches(isDisplayed()))
             onView(withText("网页登录")).check(doesNotExist())
             screenshot("native-auth-fallback.png")
-            onView(withContentDescription("关闭弹窗")).inRoot(isDialog()).perform(click())
+            if (ScreenUtils.isTv(InstrumentationRegistry.getInstrumentation().targetContext)) {
+                pressBack()
+            } else {
+                onView(withContentDescription("关闭弹窗")).inRoot(isDialog()).perform(click())
+            }
             assertTrue(cancelled.await(3, TimeUnit.SECONDS))
         }
     }
