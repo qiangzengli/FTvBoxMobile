@@ -9,6 +9,11 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Box
@@ -82,7 +87,15 @@ class MainActivity : ComponentActivity() {
                 onBack = { currentScreen?.onBackPressed() }
             ) { modifier ->
                 Box(modifier) {
-                    NavHost(navController = nav, startDestination = initialRoute, modifier = Modifier.fillMaxSize()) {
+                    NavHost(
+                        navController = nav,
+                        startDestination = initialRoute,
+                        modifier = Modifier.fillMaxSize(),
+                        enterTransition = { fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.98f) },
+                        exitTransition = { fadeOut(tween(180)) },
+                        popEnterTransition = { fadeIn(tween(200)) },
+                        popExitTransition = { fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.98f) }
+                    ) {
                         factories.forEach { (name, factory) ->
                             composable(
                                 route = name + "?request={request}",

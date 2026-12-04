@@ -17,6 +17,14 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -1095,11 +1103,17 @@ class VodController(context: Context) : BaseController(context) {
 
         Box(modifier = Modifier.fillMaxSize()) {
             // Top bar (when bottom menu, portrait swipe title, or pause is active)
-            if (!inPreviewMode && (bottomVisible || portraitTitleVisible || pauseVisible)) {
+            AnimatedVisibility(
+                visible = !inPreviewMode && (bottomVisible || portraitTitleVisible || pauseVisible),
+                enter = slideInVertically(tween(220)) { -it } + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(180)) { -it } + fadeOut(tween(160)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
                                 listOf(ComposeColor(0xCC000000), ComposeColor.Transparent)
@@ -1146,7 +1160,8 @@ class VodController(context: Context) : BaseController(context) {
                         Text(sysTimeText, color = ComposeColor.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
                 }
-            } else if (!inPreviewMode && screenDisplayAlways) {
+            }
+            if (!inPreviewMode && !(bottomVisible || portraitTitleVisible || pauseVisible) && screenDisplayAlways) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -1179,10 +1194,14 @@ class VodController(context: Context) : BaseController(context) {
                 }
             }
 
-            if (!inPreviewMode && pauseVisible && !bottomVisible) {
+            AnimatedVisibility(
+                visible = !inPreviewMode && pauseVisible && !bottomVisible,
+                enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.92f),
+                exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.94f),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
                 Column(
                     modifier = Modifier
-                        .align(Alignment.Center)
                         .clip(RoundedCornerShape(12.dp))
                         .background(ComposeColor(0xB3000000))
                         .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -1196,42 +1215,55 @@ class VodController(context: Context) : BaseController(context) {
                 }
             }
 
-            if (speed3xVisible) {
+            AnimatedVisibility(
+                visible = speed3xVisible,
+                enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.9f),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 54.dp)
+            ) {
                 Text(
                     text = "3.0x 倍速播放中",
                     color = ComposeColor.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 54.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(ComposeColor(0xB3000000))
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
 
-            if (seekProgressVisible && seekProgressText.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = seekProgressVisible && seekProgressText.isNotEmpty(),
+                enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.92f),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
                 Text(
                     text = seekProgressText,
                     color = ComposeColor.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .align(Alignment.Center)
                         .clip(RoundedCornerShape(10.dp))
                         .background(ComposeColor(0xB3000000))
                         .padding(horizontal = 18.dp, vertical = 10.dp)
                 )
             }
 
-            if (slideInfoVisible && slideInfoText.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = slideInfoVisible && slideInfoText.isNotEmpty(),
+                enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.92f),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
                 Text(
                     text = slideInfoText,
                     color = ComposeColor.White,
                     fontSize = 16.sp,
                     modifier = Modifier
-                        .align(Alignment.Center)
                         .clip(RoundedCornerShape(10.dp))
                         .background(ComposeColor(0xB3000000))
                         .padding(horizontal = 18.dp, vertical = 10.dp)
@@ -1256,11 +1288,17 @@ class VodController(context: Context) : BaseController(context) {
             }
 
             // Unified Bottom Control Panel (TV + Mobile)
-            if (bottomVisible && !inPreviewMode) {
+            AnimatedVisibility(
+                visible = bottomVisible && !inPreviewMode,
+                enter = slideInVertically(tween(240)) { it } + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(180)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
                                 listOf(ComposeColor.Transparent, ComposeColor(0xE60D1118))

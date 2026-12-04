@@ -2,6 +2,9 @@ package com.github.tvbox.osc.ui.compose
 
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,6 +40,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -188,20 +192,27 @@ fun FBoxFocusableSurface(
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val bg = when {
+    val targetBg = when {
         focused -> focusedBg
         selected -> selectedBg
         else -> normalBg
     }
+    val bg by animateColorAsState(targetBg, animationSpec = tween(150), label = "surfaceBg")
     val borderWidth: Dp = if (focused) 2.dp else if (selected) 1.5.dp else 1.dp
-    val borderColor = when {
+    val targetBorderColor = when {
         focused && selected -> Color.White
         focused -> FBoxColors.BorderFocused
         selected -> FBoxColors.BorderSelected
         else -> FBoxColors.Border
     }
+    val borderColor by animateColorAsState(targetBorderColor, animationSpec = tween(150), label = "surfaceBorder")
+    val scale by animateFloatAsState(if (focused) 1.025f else 1f, animationSpec = tween(150), label = "surfaceScale")
     Box(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(shape)
             .onFocusChanged { focused = it.isFocused }
             .background(bg, shape)

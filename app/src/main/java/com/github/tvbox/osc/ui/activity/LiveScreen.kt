@@ -10,6 +10,16 @@ import android.util.Base64
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -1154,17 +1164,54 @@ class LiveScreen : ScreenController() {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text("暂无可用直播源", color = FBoxColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    FBoxFocusableSurface(
-                        onClick = { showSettingDrawer() },
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = "打开直播设置",
-                            color = FBoxColors.TextPrimary,
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FBoxFocusableSurface(
+                            onClick = { finish() },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "返回",
+                                color = FBoxColors.TextSecondary,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                            )
+                        }
+                        FBoxFocusableSurface(
+                            onClick = { showSettingDrawer() },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "打开直播设置",
+                                color = FBoxColors.TextPrimary,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                            )
+                        }
                     }
+                }
+            }
+
+            // Mobile top-left back button when drawers are closed
+            AnimatedVisibility(
+                visible = !isTv && !channelListVisible && !settingDrawerVisible,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(14.dp)
+            ) {
+                FBoxFocusableSurface(
+                    onClick = { onBackPressed() },
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "← 返回",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
                 }
             }
 
@@ -1187,15 +1234,20 @@ class LiveScreen : ScreenController() {
             }
 
             // Numeric channel input overlay
-            if (channelNumInput.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = channelNumInput.isNotEmpty(),
+                enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.88f),
+                exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.92f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 64.dp, end = 28.dp)
+            ) {
                 Text(
                     text = channelNumInput,
                     color = Color(0xFF02F8E1),
                     fontSize = 36.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 64.dp, end = 28.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xBB000000))
                         .padding(horizontal = 20.dp, vertical = 10.dp)
@@ -1203,11 +1255,17 @@ class LiveScreen : ScreenController() {
             }
 
             // Bottom EPG Info Banner (with high-contrast channel badge)
-            if (bottomBannerVisible && !channelListVisible && !settingDrawerVisible && bannerChannelName.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = bottomBannerVisible && !channelListVisible && !settingDrawerVisible && bannerChannelName.isNotEmpty(),
+                enter = slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(220)),
+                exit = slideOutVertically(tween(200)) { it / 2 } + fadeOut(tween(180)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60D1118))))
                         .padding(horizontal = 24.dp, vertical = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1264,13 +1322,15 @@ class LiveScreen : ScreenController() {
             }
 
             // Mobile quick buttons when drawers are closed
-            if (!isTv && !channelListVisible && !settingDrawerVisible && !liveLoading) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+            AnimatedVisibility(
+                visible = !isTv && !channelListVisible && !settingDrawerVisible && !liveLoading,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FBoxFocusableSurface(onClick = { toggleChannelList() }, shape = RoundedCornerShape(8.dp)) {
                         Text("频道", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                     }
@@ -1284,10 +1344,16 @@ class LiveScreen : ScreenController() {
             }
 
             // Left Channel List Drawer
-            if (channelListVisible) {
+            AnimatedVisibility(
+                visible = channelListVisible,
+                enter = slideInHorizontally(tween(240)) { -it } + fadeIn(tween(200)),
+                exit = slideOutHorizontally(tween(200)) { -it } + fadeOut(tween(180)),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+            ) {
                 Row(
                     modifier = Modifier
-                        .align(Alignment.CenterStart)
                         .fillMaxHeight()
                         .background(Color(0xE810141D))
                         .padding(vertical = 14.dp, horizontal = 12.dp),
@@ -1408,11 +1474,17 @@ class LiveScreen : ScreenController() {
             }
 
             // Right Settings Drawer
-            if (settingDrawerVisible) {
+            AnimatedVisibility(
+                visible = settingDrawerVisible,
+                enter = slideInHorizontally(tween(240)) { it } + fadeIn(tween(200)),
+                exit = slideOutHorizontally(tween(200)) { it } + fadeOut(tween(180)),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+            ) {
                 val tick = settingRefreshTick
                 Row(
                     modifier = Modifier
-                        .align(Alignment.CenterEnd)
                         .fillMaxHeight()
                         .background(Color(0xE810141D))
                         .padding(vertical = 14.dp, horizontal = 12.dp),

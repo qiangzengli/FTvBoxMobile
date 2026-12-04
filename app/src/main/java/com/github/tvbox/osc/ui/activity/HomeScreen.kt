@@ -10,11 +10,15 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -1080,13 +1084,20 @@ class HomeScreen : ScreenController() {
                             Text("正在加载首页数据...", color = FBoxColors.TextSecondary, fontSize = 14.sp)
                         }
                     }
-                    selectedTabIndex == 0 -> {
-                        HomeTabContent(isTv = isTv)
-                    }
                     else -> {
-                        val sort = sortTabs.getOrNull(selectedTabIndex)
-                        if (sort != null) {
-                            CatalogTabContent(isTv = isTv, sort = sort, tabIndex = selectedTabIndex)
+                        AnimatedContent(
+                            targetState = selectedTabIndex,
+                            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                            label = "homeTabContent"
+                        ) { tabIdx ->
+                            if (tabIdx == 0) {
+                                HomeTabContent(isTv = isTv)
+                            } else {
+                                val sort = sortTabs.getOrNull(tabIdx)
+                                if (sort != null) {
+                                    CatalogTabContent(isTv = isTv, sort = sort, tabIndex = tabIdx)
+                                }
+                            }
                         }
                     }
                 }
