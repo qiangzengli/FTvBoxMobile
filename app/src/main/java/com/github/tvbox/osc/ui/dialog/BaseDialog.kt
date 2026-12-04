@@ -11,6 +11,12 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.activity.ComponentDialog
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.fbox.mobile.MobileSheets
@@ -45,6 +51,27 @@ open class BaseDialog : ComponentDialog {
         view.setViewTreeLifecycleOwner(this)
         view.setViewTreeSavedStateRegistryOwner(this)
         super.setContentView(view)
+    }
+
+    protected fun setComposeContent(layoutName: String = "", content: @Composable () -> Unit) {
+        if (layoutName.isNotEmpty()) {
+            sheetLayout = layoutName
+        }
+        val composeView = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+            setContent {
+                val density = LocalDensity.current
+                val effectiveDensity = if (ScreenUtils.isTv(context)) {
+                    Density(density.density, maxOf(density.fontScale, ScreenUtils.TV_FONT_SCALE))
+                } else {
+                    density
+                }
+                CompositionLocalProvider(LocalDensity provides effectiveDensity) {
+                    content()
+                }
+            }
+        }
+        setContentView(composeView)
     }
 
     override fun setTitle(title: CharSequence?) {

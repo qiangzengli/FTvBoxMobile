@@ -147,26 +147,6 @@ object MobileActions {
     }
 
     fun installDialog(root: View, layout: String) {
-        if (ScreenUtils.isTv(root.context)) return
-        when (layout) {
-            "dialog_api" -> {
-                bind(root, R.id.mobilePasteApi, R.drawable.ic_action_paste, "粘贴点播地址")
-                bind(root, R.id.mobilePasteLive, R.drawable.ic_action_paste, "粘贴直播地址")
-                bind(root, R.id.inputSubmit, R.drawable.ic_action_folder, "选择点播配置文件")
-                bind(root, R.id.inputSubmitLive, R.drawable.ic_action_folder, "选择直播配置文件")
-                bind(root, R.id.apiHistory, R.drawable.icon_history, "直播配置历史")
-                bind(root, R.id.mobileCancelApi, R.drawable.ic_sheet_close, "取消")
-                bind(root, R.id.inputConfirm, R.drawable.ic_action_save, "保存并更新")
-            }
-            "dialog_search_danmu", "dialog_search_subtitle", "dialog_search_remotetv" ->
-                bind(root, R.id.inputSubmit, R.drawable.icon_search, "搜索")
-            "dialog_subtitle" -> {
-                bind(root, R.id.selectInternal, R.drawable.ic_action_subtitles, "内置字幕", "内置")
-                bind(root, R.id.selectLocal, R.drawable.ic_action_folder, "本地字幕", "本地")
-                bind(root, R.id.selectRemote, R.drawable.ic_action_subtitle_search, "在线搜索字幕", "搜字幕")
-            }
-            "dialog_danmu_setting" ->
-                bind(root, R.id.danmuSearch, R.drawable.ic_action_danmu_search, "搜索在线弹幕")
-        }
+        // All dialogs now render directly in Jetpack Compose.
     }
 }

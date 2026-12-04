@@ -543,7 +543,7 @@ open class PlaybackSection : ScreenSection() {
         val subtitleDialog = SubtitleDialog(dialogCtx)
         val mediaPlayer = mVideoView?.getMediaPlayer()
         val hasInternal = (mController?.mSubtitleView?.hasInternal == true) || hasExoInternalSubtitle(mediaPlayer)
-        subtitleDialog.selectInternal?.visibility = if (hasInternal) View.VISIBLE else View.GONE
+        subtitleDialog.setHasInternalSubtitle(hasInternal)
         subtitleDialog.setExoInternalSubtitle(mediaPlayer is ExoPlayer && exoInternalSubtitle)
         subtitleDialog.setSubtitleViewListener(object : SubtitleDialog.SubtitleViewListener {
             override fun setTextSize(size: Int) {

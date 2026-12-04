@@ -2,20 +2,32 @@ package com.github.tvbox.osc.ui.dialog
 
 import android.app.Activity
 import android.content.Context
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Rect
-import android.view.View
-import android.widget.TextView
-import com.chad.library.adapter.base.BaseQuickAdapter
-import com.chad.library.adapter.base.BaseViewHolder
-import com.github.tvbox.osc.R
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.github.tvbox.osc.bean.VodInfo
-import com.github.tvbox.osc.util.FastClickCheckUtil
+import com.github.tvbox.osc.ui.compose.FBoxColors
+import com.github.tvbox.osc.ui.compose.FBoxFocusableSurface
+import com.github.tvbox.osc.ui.compose.FBoxTheme
 import com.github.tvbox.osc.util.ScreenUtils
-import com.owen.tvrecyclerview.widget.TvRecyclerView
-import com.owen.tvrecyclerview.widget.V7GridLayoutManager
-import java.util.ArrayList
 
 class EpisodeDialog(
     context: Context,
@@ -29,122 +41,70 @@ class EpisodeDialog(
         fun selectEpisode(position: Int)
     }
 
-    private val episodes: List<VodInfo.VodSeries>
-    private val selectedPosition: Int
-    private val listener: EpisodeSelectListener?
-
     init {
         if (context is Activity) setOwnerActivity(context)
-        this.episodes = if (episodes == null) ArrayList() else ArrayList(episodes)
-        this.selectedPosition = Math.max(0, Math.min(selectedPosition, Math.max(0, this.episodes.size - 1)))
-        this.listener = listener
-        setContentView(R.layout.dialog_episode)
-        init(title)
-    }
+        val list = episodes?.toList() ?: emptyList()
+        val selected = selectedPosition.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+        sheetTitle = title?.ifBlank { "选集" } ?: "选集"
 
-    private fun init(title: String?) {
-        val episodeTitle = findViewById<TextView>(R.id.episode_title)
-        episodeTitle.text = title ?: ""
-        findViewById<View>(R.id.episode_dismiss).setOnClickListener {
-            dismiss()
-        }
-
-        val episodeList = findViewById<TvRecyclerView>(R.id.episode_list)
-        val adapter = EpisodeAdapter(selectedPosition)
-        episodeList.setHasFixedSize(true)
-        val layoutManager = V7GridLayoutManager(context, 1)
-        episodeList.layoutManager = layoutManager
-        episodeList.adapter = adapter
-        adapter.setNewData(episodes)
-        val initialGridWidth = context.resources.displayMetrics.widthPixels / 2 -
-                context.resources.getDimensionPixelSize(R.dimen.vs_30) * 2
-        if (initialGridWidth > 0) {
-            layoutManager.spanCount = getSpanCount(initialGridWidth)
-            scrollToSelectedPosition(layoutManager)
-            episodeList.setSelectedPosition(selectedPosition)
-        }
-        adapter.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, view, position ->
-            FastClickCheckUtil.check(view)
-            dismiss()
-            listener?.selectEpisode(position)
-        }
-        episodeList.post(object : Runnable {
-            override fun run() {
-                if (episodeList.width <= 0) {
-                    episodeList.postDelayed(this, 50)
-                    return
-                }
-                val spanCount = getSpanCount(episodeList.width)
-                if (layoutManager.spanCount != spanCount) {
-                    layoutManager.spanCount = spanCount
-                    scrollToSelectedPosition(layoutManager)
-                }
-                episodeList.setSelectedPosition(selectedPosition)
-                requestSelectedEpisodeFocus(episodeList, layoutManager, 0)
+        setComposeContent("dialog_episode") {
+            val isTv = ScreenUtils.isTv(this.context)
+            val maxLen = remember(list) { list.maxOfOrNull { (it.name ?: "").length } ?: 2 }
+            val cols = when {
+                isTv && maxLen <= 4 -> 6
+                isTv && maxLen <= 8 -> 4
+                isTv -> 3
+                maxLen <= 4 -> 4
+                maxLen <= 8 -> 3
+                else -> 2
             }
-        })
-    }
+            val gridState = rememberLazyGridState()
+            val selectedFocus = remember { FocusRequester() }
 
-    private fun scrollToSelectedPosition(layoutManager: V7GridLayoutManager) {
-        val rowsBeforeSelected = 2
-        val startPosition = Math.max(0, selectedPosition - layoutManager.spanCount * rowsBeforeSelected)
-        layoutManager.scrollToPositionWithOffset(startPosition, 0)
-    }
-
-    private fun requestSelectedEpisodeFocus(
-        episodeList: TvRecyclerView,
-        layoutManager: V7GridLayoutManager,
-        retryCount: Int
-    ) {
-        episodeList.postDelayed({
-            val selectedView = layoutManager.findViewByPosition(selectedPosition)
-            if (selectedView != null) {
-                selectedView.requestRectangleOnScreen(
-                    Rect(0, 0, selectedView.width, selectedView.height),
-                    true
-                )
-                if (ScreenUtils.isTv(context)) {
-                    selectedView.requestFocus()
+            LaunchedEffect(list.size, selected) {
+                if (list.isNotEmpty()) {
+                    gridState.scrollToItem((selected - cols * 2).coerceAtLeast(0))
+                    if (isTv) runCatching { selectedFocus.requestFocus() }
                 }
-            } else if (retryCount < 3) {
-                scrollToSelectedPosition(layoutManager)
-                requestSelectedEpisodeFocus(episodeList, layoutManager, retryCount + 1)
-            } else if (ScreenUtils.isTv(context)) {
-                episodeList.requestFocus()
             }
-        }, 50)
-    }
 
-    private fun getSpanCount(gridWidth: Int): Int {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.textSize = 14 * context.resources.displayMetrics.scaledDensity
-        val bounds = Rect()
-        var maxTextWidth = 1
-        for (episode in episodes) {
-            val name = episode.name ?: ""
-            paint.getTextBounds(name, 0, name.length, bounds)
-            maxTextWidth = Math.max(maxTextWidth, bounds.width())
-        }
-        val itemPadding = com.fbox.mobile.MobileSheets.dp(context, 24f)
-        val itemMargin = com.fbox.mobile.MobileSheets.dp(context, 8f)
-        val itemWidth = maxTextWidth + itemPadding + itemMargin
-        val maxCols = if (ScreenUtils.isTv(context)) 6 else 4
-        return Math.max(1, Math.min(maxCols, gridWidth / Math.max(1, itemWidth)))
-    }
-
-    private class EpisodeAdapter(private val selectedPosition: Int) :
-        BaseQuickAdapter<VodInfo.VodSeries, BaseViewHolder>(R.layout.item_series, ArrayList()) {
-
-        override fun convert(helper: BaseViewHolder, item: VodInfo.VodSeries?) {
-            val series = helper.getView<TextView>(R.id.tvSeries)
-            helper.itemView.isSelected = helper.layoutPosition == selectedPosition
-            series.text = item?.name ?: ""
-            series.setTextColor(
-                if (helper.layoutPosition == selectedPosition)
-                    mContext.resources.getColor(R.color.color_02F8E1)
-                else
-                    Color.WHITE
-            )
+            FBoxTheme {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(cols),
+                    state = gridState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(list) { index, ep ->
+                        val isSelected = index == selected
+                        val mod = if (isSelected) Modifier.focusRequester(selectedFocus) else Modifier
+                        FBoxFocusableSurface(
+                            onClick = {
+                                dismiss()
+                                listener?.selectEpisode(index)
+                            },
+                            selected = isSelected,
+                            modifier = mod
+                                .fillMaxWidth()
+                                .height(46.dp)
+                        ) {
+                            Text(
+                                text = ep.name ?: "",
+                                color = if (isSelected) Color(0xFF02F8E1) else FBoxColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

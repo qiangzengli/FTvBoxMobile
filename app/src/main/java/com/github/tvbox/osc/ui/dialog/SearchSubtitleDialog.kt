@@ -2,64 +2,204 @@ package com.github.tvbox.osc.ui.dialog
 
 import android.app.Activity
 import android.content.Context
-import android.text.TextUtils
-import android.view.View
-import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
-import android.widget.ProgressBar
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
-import com.chad.library.adapter.base.BaseQuickAdapter
-import com.github.tvbox.osc.R
 import com.github.tvbox.osc.bean.Subtitle
-import com.github.tvbox.osc.ui.adapter.SearchSubtitleAdapter
-import com.github.tvbox.osc.util.FastClickCheckUtil
+import com.github.tvbox.osc.ui.compose.FBoxColors
+import com.github.tvbox.osc.ui.compose.FBoxFocusableSurface
+import com.github.tvbox.osc.ui.compose.FBoxTheme
 import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.viewmodel.SubtitleViewModel
-import com.owen.tvrecyclerview.widget.TvRecyclerView
-import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
-import java.util.ArrayList
 
 class SearchSubtitleDialog(private val mContext: Context) : BaseDialog(mContext) {
 
-    private lateinit var mGridView: TvRecyclerView
-    private lateinit var searchAdapter: SearchSubtitleAdapter
+    private var queryText by mutableStateOf("")
+    private var results by mutableStateOf<List<Subtitle>>(emptyList())
+    private var isLoading by mutableStateOf(false)
+    private var canLoadMore by mutableStateOf(false)
 
-    private lateinit var subtitleSearchBtn: TextView
-    private lateinit var subtitleSearchEt: EditText
     private var mSubtitleLoader: SubtitleLoader? = null
-    private lateinit var loadingBar: ProgressBar
     private var subtitleViewModel: SubtitleViewModel? = null
     private var page = 1
     private val maxPage = 5
     private var searchWord = ""
-
     private var zipSubtitles: MutableList<Subtitle> = ArrayList()
-    private var isSearchPag = true
+    private var isSearchPage = true
 
     init {
-        if (mContext is Activity) {
-            setOwnerActivity(mContext)
+        if (mContext is Activity) setOwnerActivity(mContext)
+        sheetTitle = "搜索字幕"
+
+        setComposeContent("dialog_search_subtitle") {
+            val isTv = ScreenUtils.isTv(this.context)
+            val searchBtnFocus = remember { FocusRequester() }
+            val firstItemFocus = remember { FocusRequester() }
+
+            LaunchedEffect(results.size, isLoading) {
+                if (isTv && !isLoading) {
+                    runCatching {
+                        if (results.isNotEmpty()) firstItemFocus.requestFocus()
+                        else searchBtnFocus.requestFocus()
+                    }
+                }
+            }
+
+            FBoxTheme {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = queryText,
+                            onValueChange = { queryText = it },
+                            singleLine = true,
+                            placeholder = { Text("输入片名搜索字幕", color = FBoxColors.TextSecondary) },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { search(queryText.trim()) }),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedContainerColor = FBoxColors.Surface,
+                                unfocusedContainerColor = FBoxColors.Surface,
+                                focusedBorderColor = FBoxColors.BorderFocused,
+                                unfocusedBorderColor = FBoxColors.Border,
+                                cursorColor = FBoxColors.Accent
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        FBoxFocusableSurface(
+                            onClick = { search(queryText.trim()) },
+                            normalBg = FBoxColors.SurfaceSelected,
+                            modifier = Modifier
+                                .width(76.dp)
+                                .height(54.dp)
+                                .focusRequester(searchBtnFocus)
+                        ) {
+                            Text("搜索", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 180.dp, max = 360.dp)
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                color = FBoxColors.Accent,
+                                strokeWidth = 3.dp,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .align(Alignment.Center)
+                            )
+                        } else if (results.isEmpty()) {
+                            Text(
+                                text = "暂无字幕结果",
+                                color = FBoxColors.TextSecondary,
+                                fontSize = 14.sp,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                itemsIndexed(results) { index, subtitle ->
+                                    val mod = if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier
+                                    FBoxFocusableSurface(
+                                        onClick = { onSubtitleClick(subtitle) },
+                                        modifier = mod
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        Text(
+                                            text = subtitle.getName() ?: "",
+                                            color = FBoxColors.TextPrimary,
+                                            fontSize = 14.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                        )
+                                    }
+                                }
+                                if (canLoadMore && isSearchPage) {
+                                    item {
+                                        FBoxFocusableSurface(
+                                            onClick = {
+                                                if (results.isNotEmpty() && results[0].getIsZip()) {
+                                                    subtitleViewModel?.searchResult(searchWord, page)
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(44.dp)
+                                        ) {
+                                            Text("加载更多", color = FBoxColors.Accent, fontSize = 14.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
-        setContentView(R.layout.dialog_search_subtitle)
-        initView(mContext)
+
         initViewModel()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (!isSearchPag) {
-                    isSearchPag = true
-                    loadingBar.visibility = View.GONE
-                    mGridView.visibility = View.VISIBLE
-                    searchAdapter.setNewData(zipSubtitles)
-                    searchAdapter.setEnableLoadMore(page < maxPage)
-                    if (ScreenUtils.isTv(context)) {
-                        mGridView.requestFocus()
-                    }
+                if (!isSearchPage) {
+                    isSearchPage = true
+                    isLoading = false
+                    results = zipSubtitles.toList()
+                    canLoadMore = page <= maxPage
                     return
                 }
                 dismiss()
@@ -67,78 +207,32 @@ class SearchSubtitleDialog(private val mContext: Context) : BaseDialog(mContext)
         })
     }
 
-    protected fun initView(context: Context) {
-        loadingBar = findViewById(R.id.loadingBar)
-        mGridView = findViewById(R.id.mGridView)
-        subtitleSearchEt = findViewById(R.id.input)
-        subtitleSearchBtn = findViewById(R.id.inputSubmit)
-        searchAdapter = SearchSubtitleAdapter()
-        mGridView.setHasFixedSize(true)
-        mGridView.layoutManager = V7LinearLayoutManager(getContext(), 1, false)
-        mGridView.adapter = searchAdapter
-        searchAdapter.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, view, position ->
-            FastClickCheckUtil.check(view)
-            val subtitle = searchAdapter.data.getOrNull(position) ?: return@OnItemClickListener
-            // 加载字幕
-            if (mSubtitleLoader != null) {
-                if (subtitle.getIsZip()) {
-                    isSearchPag = false
-                    loadingBar.visibility = View.VISIBLE
-                    mGridView.visibility = View.GONE
-                    subtitleViewModel?.getSearchResultSubtitleUrls(subtitle)
-                } else {
-                    loadSubtitle(subtitle)
-                    dismiss()
-                }
-            }
+    private fun onSubtitleClick(subtitle: Subtitle) {
+        if (mSubtitleLoader == null) return
+        if (subtitle.getIsZip()) {
+            isSearchPage = false
+            isLoading = true
+            subtitleViewModel?.getSearchResultSubtitleUrls(subtitle)
+        } else {
+            loadSubtitle(subtitle)
+            dismiss()
         }
-
-        searchAdapter.setOnLoadMoreListener({
-            if (searchAdapter.data.isNotEmpty() && searchAdapter.data[0].getIsZip()) {
-                subtitleViewModel?.searchResult(searchWord, page)
-            }
-        }, mGridView)
-
-        subtitleSearchBtn.setOnClickListener { v ->
-            FastClickCheckUtil.check(v)
-            val wd = subtitleSearchEt.text.toString().trim()
-            search(wd)
-        }
-        if (ScreenUtils.isTv(context)) {
-            subtitleSearchEt.showSoftInputOnFocus = false
-            subtitleSearchEt.setOnClickListener {
-                subtitleSearchEt.showSoftInputOnFocus = true
-                subtitleSearchEt.requestFocus()
-                val imm = subtitleSearchEt.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.showSoftInput(subtitleSearchEt, InputMethodManager.SHOW_IMPLICIT)
-            }
-        }
-        searchAdapter.setNewData(ArrayList())
     }
 
     fun setSearchWord(wd: String) {
         var cleanWd = wd.replace(Regex("(?:（|\\(|\\[|【|\\.mp4|\\.mkv|\\.avi|\\.MP4|\\.MKV|\\.AVI)"), "")
         cleanWd = cleanWd.replace(Regex("(?:：|\\:|）|\\)|\\]|】|\\.)"), " ")
-        val len = cleanWd.length
-        val finalLen = if (len >= 36) 36 else len
-        cleanWd = cleanWd.substring(0, finalLen).trim()
-        subtitleSearchEt.setText(cleanWd)
-        subtitleSearchEt.setSelection(cleanWd.length)
-        if (ScreenUtils.isTv(context)) {
-            subtitleSearchBtn.requestFocus()
-        } else {
-            subtitleSearchEt.requestFocus()
-        }
+        cleanWd = cleanWd.take(36).trim()
+        queryText = cleanWd
         search(cleanWd)
     }
 
     fun search(wd: String) {
-        com.fbox.mobile.MobileSheets.hideKeyboard(subtitleSearchEt)
-        isSearchPag = true
-        searchAdapter.setNewData(ArrayList())
-        if (!TextUtils.isEmpty(wd)) {
-            loadingBar.visibility = View.VISIBLE
-            mGridView.visibility = View.GONE
+        isSearchPage = true
+        results = emptyList()
+        canLoadMore = false
+        if (wd.isNotEmpty()) {
+            isLoading = true
             searchWord = wd
             page = 1
             subtitleViewModel?.searchResult(wd, page)
@@ -148,50 +242,33 @@ class SearchSubtitleDialog(private val mContext: Context) : BaseDialog(mContext)
     }
 
     private fun initViewModel() {
-        val vm = ViewModelProvider(mContext as ViewModelStoreOwner).get(SubtitleViewModel::class.java)
+        val vm = ViewModelProvider(mContext as ViewModelStoreOwner)[SubtitleViewModel::class.java]
         subtitleViewModel = vm
         vm.searchResult.observe(mContext as LifecycleOwner, Observer { subtitleData ->
             if (subtitleData == null) return@Observer
             val data = subtitleData.getSubtitleList()
-            loadingBar.visibility = View.GONE
-            mGridView.visibility = View.VISIBLE
+            isLoading = false
             if (data == null) {
-                mGridView.post {
-                    Toast.makeText(context, "未查询到匹配字幕", Toast.LENGTH_SHORT).show()
-                }
+                Toast.makeText(context, "未查询到匹配字幕", Toast.LENGTH_SHORT).show()
                 return@Observer
             }
-
             if (data.isNotEmpty()) {
-                mGridView.requestFocus()
                 if (subtitleData.getIsZip() == true) {
                     if (subtitleData.getIsNew() == true) {
-                        searchAdapter.setNewData(data)
                         zipSubtitles = ArrayList(data)
+                        results = zipSubtitles.toList()
                     } else {
-                        searchAdapter.addData(data)
                         zipSubtitles.addAll(data)
+                        results = zipSubtitles.toList()
                     }
                     page++
-                    if (page > maxPage) {
-                        searchAdapter.loadMoreEnd()
-                        searchAdapter.setEnableLoadMore(false)
-                    } else {
-                        searchAdapter.loadMoreComplete()
-                        searchAdapter.setEnableLoadMore(true)
-                    }
+                    canLoadMore = page <= maxPage
                 } else {
-                    searchAdapter.loadMoreComplete()
-                    searchAdapter.setNewData(data)
-                    searchAdapter.setEnableLoadMore(false)
+                    results = data.toList()
+                    canLoadMore = false
                 }
             } else {
-                if (page > maxPage) {
-                    searchAdapter.loadMoreEnd()
-                } else {
-                    searchAdapter.loadMoreComplete()
-                }
-                searchAdapter.setEnableLoadMore(false)
+                canLoadMore = false
             }
         })
     }
