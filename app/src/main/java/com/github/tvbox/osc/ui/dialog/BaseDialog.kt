@@ -164,7 +164,6 @@ open class BaseDialog : ComponentDialog {
             return
         }
         if (!phoneSheetInstalled) {
-            com.fbox.mobile.MobileActions.installDialog(findViewById(android.R.id.content)!!, sheetLayout)
             MobileSheets.install(this)
             phoneSheetInstalled = true
         }

@@ -14,6 +14,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import xyz.doikki.videoplayer.controller.BaseVideoController
 import xyz.doikki.videoplayer.controller.IControlComponent
 import xyz.doikki.videoplayer.controller.IGestureComponent
@@ -60,11 +63,14 @@ abstract class BaseController @JvmOverloads constructor(
         mHandler = Handler(Looper.getMainLooper()) { msg ->
             when (msg.what) {
                 100 -> { // 亮度+音量调整
+                    slideInfoText = msg.obj?.toString() ?: ""
+                    slideInfoVisible = true
                     mSlideInfo?.visibility = VISIBLE
-                    mSlideInfo?.text = msg.obj?.toString() ?: ""
+                    mSlideInfo?.text = slideInfoText
                 }
 
                 101 -> { // 亮度+音量调整 关闭
+                    slideInfoVisible = false
                     mSlideInfo?.visibility = GONE
                 }
 
@@ -75,6 +81,12 @@ abstract class BaseController @JvmOverloads constructor(
             false
         }
     }
+
+    protected var slideInfoVisible by mutableStateOf(false)
+    protected var slideInfoText by mutableStateOf("")
+    protected var loadingVisible by mutableStateOf(false)
+    protected var pauseVisible by mutableStateOf(false)
+    protected var pauseTimeText by mutableStateOf("")
 
     private var mSlideInfo: TextView? = null
     private var mLoading: ProgressBar? = null
@@ -94,23 +106,30 @@ abstract class BaseController @JvmOverloads constructor(
 
     override fun setProgress(duration: Int, position: Int) {
         super.setProgress(duration, position)
-        mPauseTime?.text = PlayerUtils.stringForTime(position) + " / " + PlayerUtils.stringForTime(duration)
+        pauseTimeText = PlayerUtils.stringForTime(position) + " / " + PlayerUtils.stringForTime(duration)
+        mPauseTime?.text = pauseTimeText
     }
 
     override fun onPlayStateChanged(playState: Int) {
         super.onPlayStateChanged(playState)
         when (playState) {
             VideoView.STATE_IDLE -> {
+                pauseVisible = false
+                loadingVisible = false
                 mPauseRoot?.visibility = GONE
                 mLoading?.visibility = GONE
             }
 
             VideoView.STATE_PLAYING -> {
+                pauseVisible = false
+                loadingVisible = false
                 mPauseRoot?.visibility = GONE
                 mLoading?.visibility = GONE
             }
 
             VideoView.STATE_PAUSED -> {
+                pauseVisible = true
+                loadingVisible = false
                 mPauseRoot?.visibility = VISIBLE
                 mLoading?.visibility = GONE
             }
@@ -118,17 +137,23 @@ abstract class BaseController @JvmOverloads constructor(
             VideoView.STATE_PREPARED,
             VideoView.STATE_ERROR,
             VideoView.STATE_BUFFERED -> {
+                pauseVisible = false
+                loadingVisible = false
                 mPauseRoot?.visibility = GONE
                 mLoading?.visibility = GONE
             }
 
             VideoView.STATE_PREPARING,
             VideoView.STATE_BUFFERING -> {
+                pauseVisible = false
+                loadingVisible = true
                 mPauseRoot?.visibility = GONE
                 mLoading?.visibility = VISIBLE
             }
 
             VideoView.STATE_PLAYBACK_COMPLETED -> {
+                loadingVisible = false
+                pauseVisible = false
                 mLoading?.visibility = GONE
                 mPauseRoot?.visibility = GONE
             }
@@ -164,10 +189,12 @@ abstract class BaseController @JvmOverloads constructor(
     }
 
     open fun hidePauseRoot() {
+        pauseVisible = false
         mPauseRoot?.visibility = GONE
     }
 
     open fun showPauseRoot() {
+        pauseVisible = true
         mPauseRoot?.visibility = VISIBLE
     }
 

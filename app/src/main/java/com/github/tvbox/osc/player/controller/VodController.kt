@@ -1,35 +1,70 @@
 package com.github.tvbox.osc.player.controller
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorFilter
-import android.graphics.Paint
-import android.graphics.PixelFormat
-import android.graphics.Rect
-import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.Message
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.webkit.WebView
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.SeekBar
-import android.widget.TextView
+import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.recyclerview.widget.DiffUtil
-import com.chad.library.adapter.base.BaseQuickAdapter
-import com.github.tvbox.osc.R
 import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.base.App
 import com.github.tvbox.osc.base.findScreenController
@@ -39,11 +74,12 @@ import com.github.tvbox.osc.bean.SourceBean
 import com.github.tvbox.osc.server.ControlManager
 import com.github.tvbox.osc.server.RemoteServer
 import com.github.tvbox.osc.subtitle.widget.SimpleSubtitleView
-import com.github.tvbox.osc.ui.adapter.ParseAdapter
 import com.github.tvbox.osc.ui.adapter.SelectDialogAdapter
+import com.github.tvbox.osc.ui.compose.FBoxColors
+import com.github.tvbox.osc.ui.compose.FBoxFocusableSurface
+import com.github.tvbox.osc.ui.compose.FBoxTheme
 import com.github.tvbox.osc.ui.dialog.SelectDialog
 import com.github.tvbox.osc.util.DanmuHelper
-import com.github.tvbox.osc.util.FastClickCheckUtil
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.LOG
 import com.github.tvbox.osc.util.M3u8
@@ -59,8 +95,6 @@ import com.lzy.okgo.callback.AbsCallback
 import com.lzy.okgo.model.HttpHeaders
 import com.lzy.okgo.model.Response
 import com.orhanobut.hawk.Hawk
-import com.owen.tvrecyclerview.widget.TvRecyclerView
-import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -73,7 +107,6 @@ import java.net.MalformedURLException
 import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
-import java.util.ArrayList
 import java.util.Date
 import java.util.HashMap
 import java.util.Locale
@@ -84,76 +117,11 @@ class VodController(context: Context) : BaseController(context) {
     private val PORTRAIT_EPISODE_TITLE_SHOW_MS = 3000L
     private var portraitEpisodeSwipeTriggered = false
     private val portraitEpisodeTitleRunnable = Runnable {
-        if (!isBottomVisible()) mTopRoot1?.visibility = GONE
+        if (!bottomVisible) portraitTitleVisible = false
     }
 
     @JvmField
-    var mSeekBar: SeekBar? = null
-    @JvmField
-    var mCurrentTime: TextView? = null
-    @JvmField
-    var mTotalTime: TextView? = null
-    @JvmField
     var mIsDragging = false
-    private var mSeekBarKeyTracking = false
-    @JvmField
-    var mProgressRoot: LinearLayout? = null
-    @JvmField
-    var mProgressText: TextView? = null
-    @JvmField
-    var mProgressIcon: ImageView? = null
-    @JvmField
-    var mLockView: ImageView? = null
-    @JvmField
-    var mBottomRoot: LinearLayout? = null
-    @JvmField
-    var mPlayBtnGroup: LinearLayout? = null
-    @JvmField
-    var mTopRoot1: LinearLayout? = null
-    @JvmField
-    var mTopRoot2: LinearLayout? = null
-    @JvmField
-    var mParseRoot: LinearLayout? = null
-    @JvmField
-    var mGridParseView: TvRecyclerView? = null
-    @JvmField
-    var mPlayTitle: TextView? = null
-    @JvmField
-    var mPlayTitle1: TextView? = null
-    @JvmField
-    var mPlayLabel: TextView? = null
-    @JvmField
-    var mPlayLoadNetSpeedRightTop: TextView? = null
-    @JvmField
-    var mNextBtn: TextView? = null
-    @JvmField
-    var mPreBtn: TextView? = null
-    @JvmField
-    var mPlayerScaleBtn: TextView? = null
-    @JvmField
-    var mPlayerSpeedBtn: TextView? = null
-    @JvmField
-    var mPlayerBtn: TextView? = null
-    @JvmField
-    var mPlayerIJKBtn: TextView? = null
-    @JvmField
-    var mPlayerRetry: TextView? = null
-    @JvmField
-    var mPlayrefresh: TextView? = null
-    @JvmField
-    var mPlayerTimeStartEndText: TextView? = null
-    @JvmField
-    var mPlayerTimeStartBtn: TextView? = null
-    @JvmField
-    var mPlayerTimeSkipBtn: TextView? = null
-    @JvmField
-    var mPlayerTimeResetBtn: TextView? = null
-    @JvmField
-    var mPlayPauseTime: TextView? = null
-    @JvmField
-    var mPlayLoadNetSpeed: TextView? = null
-    @JvmField
-    var mVideoSize: TextView? = null
     @JvmField
     var mSubtitleView: SimpleSubtitleView? = null
     @JvmField
@@ -161,66 +129,55 @@ class VodController(context: Context) : BaseController(context) {
     @JvmField
     var mExoSubtitleView: SubtitleView? = null
     @JvmField
-    var mZimuBtn: TextView? = null
-    @JvmField
-    var mAudioTrackBtn: TextView? = null
-    @JvmField
-    var mVideoTrackBtn: TextView? = null
-    @JvmField
-    var mDanmuSettingBtn: TextView? = null
-    @JvmField
-    var mDanmuSearchUiBtn: TextView? = null
-    @JvmField
-    var mLandscapePortraitBtn: TextView? = null
-    private var backBtn: View? = null
-    private var isClickBackBtn = false
-    @JvmField
-    var seekTime: TextView? = null
-    @JvmField
-    var mScreenDisplay: TextView? = null
-    @JvmField
-    var tv_screen_display: LinearLayout? = null
-    @JvmField
-    var mCastBtn: TextView? = null
-    @JvmField
-    var net_play_speed: TextView? = null
-    private var hasDanmu = false
-    private var showParse = false
-
-    @JvmField
-    var lockRunnable = LockRunnable()
-    private var isLock = false
-    private var previewMode = false
-    @JvmField
     var myHandle: Handler? = null
     @JvmField
     var myRunnable: Runnable? = null
     @JvmField
     var myHandleSeconds = 10000
-
     @JvmField
     var videoPlayState = 0
 
-    private val myRunnable2: Runnable = object : Runnable {
-        @SuppressLint("SetTextI18n")
-        override fun run() {
-            val date = Date()
-            @SuppressLint("SimpleDateFormat") val timeFormat = SimpleDateFormat("HH:mm")
-            mPlayPauseTime?.text = timeFormat.format(date)
-            val mSpeed = mControlWrapper.getTcpSpeed()
-            val speed = PlayerHelper.getDisplaySpeed(mSpeed, false)
-            val speedBps = PlayerHelper.getDisplaySpeedBps(mSpeed, true)
-            mPlayLoadNetSpeedRightTop?.text = speedBps
-            mPlayLoadNetSpeed?.text = speed
-            net_play_speed?.text = speedBps
-            val mVideoSizes = mControlWrapper.getVideoSize()
-            val width = mVideoSizes[0].toString()
-            val height = mVideoSizes[1].toString()
-            mVideoSize?.text = "$width X $height"
+    private var isClickBackBtn = false
+    private var isLock by mutableStateOf(false)
+    private var lockVisible by mutableStateOf(false)
+    private var inPreviewMode by mutableStateOf(false)
+    private var danmuAvailable by mutableStateOf(false)
+    private var showParse by mutableStateOf(false)
 
-            mHandler.postDelayed(this, 1000)
-        }
-    }
+    // Compose UI states
+    private var bottomVisible by mutableStateOf(false)
+    private var portraitTitleVisible by mutableStateOf(false)
+    private var seekProgressVisible by mutableStateOf(false)
+    private var seekProgressText by mutableStateOf("")
+    private var speed3xVisible by mutableStateOf(false)
+    private var moreDialogVisible by mutableStateOf(false)
+    private var skipDialogKey by mutableStateOf<String?>(null)
+    private var skipDialogTitle by mutableStateOf("")
+    private var skipDialogSeconds by mutableIntStateOf(0)
+
+    private var playTitle by mutableStateOf("")
+    private var sysTimeText by mutableStateOf("")
+    private var netSpeedText by mutableStateOf("")
+    private var netSpeedBpsText by mutableStateOf("")
+    private var videoSizeText by mutableStateOf("")
+    private var currTimeText by mutableStateOf("00:00")
+    private var totalTimeText by mutableStateOf("00:00")
+    private var sliderProgress by mutableFloatStateOf(0f)
+    private var durationMs = 0L
+    private var positionMs = 0L
+
+    private var speedLabel by mutableStateOf("1.0x")
+    private var scaleLabel by mutableStateOf("默认")
+    private var playerLabel by mutableStateOf("IJK")
+    private var codecLabel by mutableStateOf("硬解")
+    private var skipStartLabel by mutableStateOf("片头")
+    private var skipEndLabel by mutableStateOf("片尾")
+    private var hasSkipTime by mutableStateOf(false)
+    private var danmuEnabled by mutableStateOf(false)
+    private var screenDisplayAlways by mutableStateOf(false)
+    private var orientationLabel by mutableStateOf("竖屏")
+    private val parseList = mutableStateListOf<ParseBean>()
+    private var activeParseName by mutableStateOf("")
 
     private var listener: VodControlListener? = null
     private var skipEnd = true
@@ -230,46 +187,46 @@ class VodController(context: Context) : BaseController(context) {
     private var simSlideOffset = 0L
     private var lastSlideTime = 0L
     private var fromLongPress = false
-    private var speed_old = 1.0f
+    private var speedOld = 1.0f
 
     private val mmHandler = Handler(Looper.getMainLooper())
     private var mLongPressRunnable: Runnable? = null
     private val LONG_PRESS_DELAY = ViewConfiguration.getLongPressTimeout().toLong()
     private var isLongPressTriggered = false
+    private val lockRunnable = Runnable { lockVisible = false }
+
+    private val statusTickRunnable = object : Runnable {
+        @SuppressLint("SimpleDateFormat")
+        override fun run() {
+            sysTimeText = SimpleDateFormat("HH:mm").format(Date())
+            if (mControlWrapper != null) {
+                val mSpeed = mControlWrapper.getTcpSpeed()
+                netSpeedText = PlayerHelper.getDisplaySpeed(mSpeed, false)
+                netSpeedBpsText = PlayerHelper.getDisplaySpeedBps(mSpeed, true)
+                val sizes = mControlWrapper.getVideoSize()
+                if (sizes.size >= 2 && sizes[0] > 0 && sizes[1] > 0) {
+                    videoSizeText = "${sizes[0]}x${sizes[1]}"
+                }
+            }
+            mHandler.postDelayed(this, 1000)
+        }
+    }
 
     init {
         mHandlerCallback = HandlerCallback { msg ->
             when (msg.what) {
-                1000 -> { // seek 刷新
-                    mProgressRoot?.visibility = VISIBLE
-                }
-                1001 -> { // seek 关闭
-                    mProgressRoot?.visibility = GONE
-                }
-                1002 -> { // 显示底部菜单
-                    showBottomControls()
-                }
-                1003 -> { // 隐藏底部菜单
-                    mBottomRoot?.visibility = GONE
-                    mTopRoot1?.visibility = GONE
-                    mPlayLoadNetSpeedRightTop?.visibility = GONE
-                    if (videoPlayState == VideoView.STATE_PAUSED) {
-                        showPauseRoot()
-                        mPlayTitle?.visibility = VISIBLE
-                    } else {
-                        hidePauseRoot()
-                        mPlayTitle?.visibility = GONE
-                    }
-                    if (Hawk.get(HawkConfig.SCREEN_DISPLAY, GONE) == GONE) {
-                        mPlayPauseTime?.visibility = GONE
-                    } else {
-                        net_play_speed?.visibility = VISIBLE
-                    }
-                    backBtn?.visibility = INVISIBLE
+                1000 -> seekProgressVisible = true
+                1001 -> seekProgressVisible = false
+                1002 -> showBottomControls()
+                1003 -> {
+                    bottomVisible = false
+                    portraitTitleVisible = false
+                    moreDialogVisible = false
+                    if (videoPlayState == VideoView.STATE_PAUSED) showPauseRoot() else hidePauseRoot()
                     mHandler.removeCallbacks(lockRunnable)
-                    mLockView?.visibility = INVISIBLE
+                    lockVisible = false
                 }
-                1004 -> { // 设置速度
+                1004 -> {
                     if (isInPlaybackState()) {
                         try {
                             val speed = (mPlayerConfig?.getDouble("sp") ?: 1.0).toFloat()
@@ -285,20 +242,76 @@ class VodController(context: Context) : BaseController(context) {
         }
     }
 
+    override fun getLayoutId(): Int = 0
+
+    override fun initView() {
+        super.initView()
+        // Native subtitle views behind the Compose overlay
+        val subParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            bottomMargin = (24 * resources.displayMetrics.density).toInt()
+        }
+        mSubtitleView = SimpleSubtitleView(context).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            visibility = GONE
+        }
+        mLyricView = SimpleSubtitleView(context).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            visibility = GONE
+        }
+        mExoSubtitleView = SubtitleView(context).apply {
+            visibility = GONE
+        }
+        addView(mExoSubtitleView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(mSubtitleView, subParams)
+        addView(mLyricView, subParams)
+
+        initSubtitleInfo()
+        screenDisplayAlways = Hawk.get(HawkConfig.SCREEN_DISPLAY, GONE) == VISIBLE
+        danmuEnabled = Hawk.get(HawkConfig.DANMU_OPEN, true)
+        initLandscapePortraitBtnInfo()
+
+        parseList.clear()
+        parseList.addAll(ApiConfig.get().getParseBeanList())
+        activeParseName = ApiConfig.get().getDefaultParse()?.getName() ?: ""
+
+        myHandle = Handler(Looper.getMainLooper())
+        myRunnable = Runnable { hideBottom() }
+        mHandler.post(statusTickRunnable)
+
+        val composeView = ComposeView(context).apply {
+            layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setContent {
+                val baseDensity = LocalDensity.current
+                val effectiveDensity = if (ScreenUtils.isTv(context)) {
+                    Density(baseDensity.density, baseDensity.fontScale * ScreenUtils.TV_FONT_SCALE)
+                } else {
+                    baseDensity
+                }
+                CompositionLocalProvider(LocalDensity provides effectiveDensity) {
+                    FBoxTheme {
+                        VodOverlayCompose()
+                    }
+                }
+            }
+        }
+        addView(composeView)
+    }
+
     override fun onDown(e: MotionEvent): Boolean {
         portraitEpisodeSwipeTriggered = false
         return super.onDown(e)
     }
 
     override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+        if (isLock) return true
         if (isPortraitEpisodeSwipe(e1, e2)) {
             if (!portraitEpisodeSwipeTriggered && Math.abs(e2.y - (e1?.y ?: 0f)) >= portraitEpisodeSwipeThreshold()) {
                 portraitEpisodeSwipeTriggered = true
-                if (listener != null) {
-                    if (e2.y < (e1?.y ?: 0f)) listener?.playNext(false)
-                    else listener?.playPre()
-                    showPortraitEpisodeTitle()
-                }
+                if (e2.y < (e1?.y ?: 0f)) listener?.playNext(false) else listener?.playPre()
+                showPortraitEpisodeTitle()
             }
             return true
         }
@@ -311,25 +324,24 @@ class VodController(context: Context) : BaseController(context) {
         return Math.abs(e2.y - e1.y) > Math.abs(e2.x - e1.x)
     }
 
-    private fun portraitEpisodeSwipeThreshold(): Float {
-        return resources.displayMetrics.density * PORTRAIT_EPISODE_SWIPE_DP
-    }
+    private fun portraitEpisodeSwipeThreshold(): Float =
+        resources.displayMetrics.density * PORTRAIT_EPISODE_SWIPE_DP
 
     private fun showPortraitEpisodeTitle() {
-        if (isBottomVisible()) return
+        if (bottomVisible) return
         mHandler.removeCallbacks(portraitEpisodeTitleRunnable)
-        mTopRoot1?.visibility = VISIBLE
+        portraitTitleVisible = true
         mHandler.postDelayed(portraitEpisodeTitleRunnable, PORTRAIT_EPISODE_TITLE_SHOW_MS)
     }
 
     private fun showLockView() {
-        if (previewMode || resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+        if (inPreviewMode || resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT || ScreenUtils.isTv(context)) {
             if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) isLock = false
             mHandler.removeCallbacks(lockRunnable)
-            mLockView?.visibility = INVISIBLE
+            lockVisible = false
             return
         }
-        mLockView?.visibility = if (ScreenUtils.isTv(context)) INVISIBLE else VISIBLE
+        lockVisible = true
         mHandler.removeCallbacks(lockRunnable)
         if (isLock) {
             mHandler.postDelayed(lockRunnable, 3000)
@@ -337,906 +349,156 @@ class VodController(context: Context) : BaseController(context) {
     }
 
     fun setPreviewMode(previewMode: Boolean) {
-        this.previewMode = previewMode
+        this.inPreviewMode = previewMode
         mHandler.removeCallbacks(lockRunnable)
-        mLockView?.visibility = INVISIBLE
+        lockVisible = false
+        if (previewMode) bottomVisible = false
     }
 
-    override fun initView() {
-        super.initView()
-        mCurrentTime = findViewById(R.id.curr_time)
-        mTotalTime = findViewById(R.id.total_time)
-        mPlayTitle = findViewById(R.id.tv_info_name)
-        mPlayTitle1 = findViewById(R.id.tv_info_name1)
-        mPlayLabel = findViewById(R.id.play_label)
-        mPlayLoadNetSpeedRightTop = findViewById(R.id.tv_play_load_net_speed_right_top)
-        mSeekBar = findViewById(R.id.seekBar)
-        val seekThumb = CircleThumbDrawable(context)
-        mSeekBar?.thumb = seekThumb
-        mSeekBar?.thumbOffset = seekThumb.intrinsicWidth / 2
-        mProgressRoot = findViewById(R.id.tv_progress_container)
-        mProgressIcon = findViewById(R.id.tv_progress_icon)
-        mProgressText = findViewById(R.id.tv_progress_text)
-        mBottomRoot = findViewById(R.id.bottom_container)
-        mTopRoot1 = findViewById(R.id.tv_top_l_container)
-        mTopRoot2 = findViewById(R.id.tv_top_r_container)
-        mPlayBtnGroup = findViewById(R.id.play_btn_group)
-        tv_screen_display = findViewById(R.id.tv_screen_display)
-        net_play_speed = findViewById(R.id.net_play_speed)
-        mParseRoot = findViewById(R.id.parse_root)
-        mGridParseView = findViewById(R.id.mGridParseView)
-        mPlayerRetry = findViewById(R.id.play_retry)
-        mPlayrefresh = findViewById(R.id.play_refresh)
-        mNextBtn = findViewById(R.id.play_next)
-        mPreBtn = findViewById(R.id.play_pre)
-        mPlayerScaleBtn = findViewById(R.id.play_scale)
-        mPlayerSpeedBtn = findViewById(R.id.play_speed)
-        mPlayerBtn = findViewById(R.id.play_player)
-        mPlayerIJKBtn = findViewById(R.id.play_ijk)
-        mPlayerTimeStartEndText = findViewById(R.id.play_time_start_end_text)
-        mPlayerTimeStartBtn = findViewById(R.id.play_time_start)
-        mPlayerTimeSkipBtn = findViewById(R.id.play_time_end)
-        mPlayerTimeResetBtn = findViewById(R.id.play_time_reset)
-        mPlayPauseTime = findViewById(R.id.tv_sys_time)
-        mPlayLoadNetSpeed = findViewById(R.id.tv_play_load_net_speed)
-        mVideoSize = findViewById(R.id.tv_videosize)
-        mSubtitleView = findViewById(R.id.subtitle_view)
-        mLyricView = findViewById(R.id.lyric_view)
-        mExoSubtitleView = findViewById(R.id.exo_subtitle_view)
-        mZimuBtn = findViewById(R.id.zimu_select)
-        mAudioTrackBtn = findViewById(R.id.audio_track_select)
-        mVideoTrackBtn = findViewById(R.id.video_track_select)
-        mDanmuSettingBtn = findViewById(R.id.danmu_setting)
-        mDanmuSearchUiBtn = findViewById(R.id.danmu_search_ui)
-        mLandscapePortraitBtn = findViewById(R.id.landscape_portrait)
-        backBtn = findViewById(R.id.tv_back)
-        seekTime = findViewById(R.id.tv_seek_time)
-        mScreenDisplay = findViewById(R.id.screen_display)
-        mCastBtn = findViewById(R.id.play_cast)
-        updateDanmuBtn()
-        updateDanmuSearchUiBtn()
-        backBtn?.setOnClickListener {
-            if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-                setLandscapePortrait()
-                hideBottom()
-                return@setOnClickListener
-            }
-            mActivity?.let { host ->
-                isClickBackBtn = true
-                host.onBackPressed()
-            }
-        }
-        mLockView = findViewById(R.id.tv_lock)
-        mLockView?.setOnClickListener {
-            isLock = !isLock
-            mLockView?.setImageResource(if (isLock) R.drawable.icon_lock else R.drawable.icon_unlock)
-            if (isLock) {
-                val obtain = Message.obtain()
-                obtain.what = 1003
-                mHandler.sendMessage(obtain)
-            }
-            showLockView()
-        }
-        val rootView = findViewById<View>(R.id.rootView)
-        rootView?.setOnTouchListener { _, event ->
-            if (previewMode) {
-                return@setOnTouchListener false
-            }
-            if (isLock) {
-                if (event.action == MotionEvent.ACTION_UP) {
-                    showLockView()
-                }
-            }
-            isLock
-        }
-
-        initSubtitleInfo()
-
-        myHandle = Handler(Looper.getMainLooper())
-        myRunnable = Runnable { hideBottom() }
-
-        mPlayPauseTime?.post { mHandler.post(myRunnable2) }
-
-        mGridParseView?.layoutManager = V7LinearLayoutManager(context, 0, false)
-        val parseAdapter = ParseAdapter()
-        parseAdapter.setOnItemClickListener { adapter, view, position ->
-            val parseBean = parseAdapter.getItem(position) ?: return@setOnItemClickListener
-            val currentDefault = parseAdapter.data.indexOf(ApiConfig.get().getDefaultParse())
-            parseAdapter.notifyItemChanged(currentDefault)
-            ApiConfig.get().setDefaultParse(parseBean)
-            parseAdapter.notifyItemChanged(position)
-            listener?.changeParse(parseBean)
-            hideBottom()
-        }
-        mGridParseView?.adapter = parseAdapter
-        parseAdapter.setNewData(ApiConfig.get().getParseBeanList())
-
-        mSeekBar?.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                updateSeekBarTime(progress)
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {
-                beginSeekBarTracking()
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                finishSeekBarTracking()
-            }
-        })
-        mSeekBar?.setOnHoverListener { v, event ->
-            when (event.action) {
-                MotionEvent.ACTION_HOVER_ENTER -> {
-                    keepSeekBarActive()
-                    v.isSelected = true
-                    v.refreshDrawableState()
-                    v.jumpDrawablesToCurrentState()
-                    v.invalidate()
-                }
-                MotionEvent.ACTION_HOVER_MOVE -> {
-                    keepSeekBarActive()
-                }
-                MotionEvent.ACTION_HOVER_EXIT -> {
-                    v.isSelected = false
-                    v.refreshDrawableState()
-                    v.jumpDrawablesToCurrentState()
-                    v.invalidate()
-                }
-            }
-            false
-        }
-        mSeekBar?.setOnFocusChangeListener { v, hasFocus ->
-            if (hasFocus) {
-                val hasParse = mParseRoot?.visibility == VISIBLE && mGridParseView?.adapter != null && mGridParseView!!.adapter!!.itemCount > 0
-                mSeekBar?.nextFocusUpId = if (hasParse) R.id.mGridParseView else R.id.play_next
-                keepSeekBarActive()
-                v.isSelected = true
-                v.refreshDrawableState()
-                v.jumpDrawablesToCurrentState()
-                v.invalidate()
-            } else {
-                v.isSelected = false
-                v.refreshDrawableState()
-                v.jumpDrawablesToCurrentState()
-                v.invalidate()
-                if (mSeekBarKeyTracking) {
-                    finishSeekBarTracking()
-                }
-            }
-        }
-        mSeekBar?.setOnKeyListener { v, keyCode, event ->
-            if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
-                return@setOnKeyListener false
-            }
-            if (!isInPlaybackState()) {
-                return@setOnKeyListener true
-            }
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                beginSeekBarTracking()
-                mSeekBarKeyTracking = true
-                v.isSelected = true
-                v.jumpDrawablesToCurrentState()
-                v.invalidate()
-                moveSeekBarByKey(if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
-                return@setOnKeyListener true
-            } else if (event.action == KeyEvent.ACTION_UP) {
-                v.isSelected = v.hasFocus()
-                v.jumpDrawablesToCurrentState()
-                v.invalidate()
-                if (mSeekBarKeyTracking) {
-                    finishSeekBarTracking()
-                }
-                return@setOnKeyListener true
-            }
-            true
-        }
-        mSeekBar?.setOnGenericMotionListener { _, event ->
-            if (event.action != MotionEvent.ACTION_SCROLL || !isInPlaybackState()) {
-                return@setOnGenericMotionListener false
-            }
-            var scroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
-            if (scroll == 0f) {
-                scroll = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
-            }
-            if (scroll == 0f) {
-                return@setOnGenericMotionListener false
-            }
-            beginSeekBarTracking()
-            moveSeekBarByKey(if (scroll > 0) 1 else -1)
-            finishSeekBarTracking()
-            true
-        }
-        mPlayerRetry?.setOnClickListener {
-            listener?.replay(true)
-            hideBottom()
-        }
-        mPlayrefresh?.setOnClickListener {
-            listener?.replay(false)
-            hideBottom()
-        }
-        mNextBtn?.setOnClickListener {
-            listener?.playNext(false)
-            hideBottom()
-        }
-        setOnTvLongClickListener(mNextBtn) { view ->
-            FastClickCheckUtil.check(view)
-            listener?.showEpisodeDialog()
-            hideBottom()
-            true
-        }
-        mPreBtn?.setOnClickListener {
-            listener?.playPre()
-            hideBottom()
-        }
-        setOnTvLongClickListener(mPreBtn) { view ->
-            FastClickCheckUtil.check(view)
-            listener?.showEpisodeDialog()
-            hideBottom()
-            true
-        }
-        mPlayerScaleBtn?.setOnClickListener {
-            myHandle?.removeCallbacks(myRunnable!!)
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-            showScaleDialog()
-        }
-        setOnTvLongClickListener(mPlayerScaleBtn) { view ->
-            myHandle?.removeCallbacks(myRunnable!!)
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-            FastClickCheckUtil.check(view)
-            try {
-                mPlayerConfig?.put("sc", 0)
-                updatePlayerCfgView()
-                listener?.updatePlayerCfg()
-                mControlWrapper.setScreenScaleType(0)
-            } catch (e: JSONException) {
-                e.printStackTrace()
-            }
-            true
-        }
-        mPlayerSpeedBtn?.setOnClickListener {
-            myHandle?.removeCallbacks(myRunnable!!)
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-            showSpeedDialog()
-        }
-        setOnTvLongClickListener(mPlayerSpeedBtn) { view ->
-            myHandle?.removeCallbacks(myRunnable!!)
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-            FastClickCheckUtil.check(view)
-            try {
-                mPlayerConfig?.put("sp", 1.0)
-                updatePlayerCfgView()
-                listener?.updatePlayerCfg()
-                speed_old = 1.0f
-                mControlWrapper.setSpeed(1.0f)
-            } catch (e: JSONException) {
-                e.printStackTrace()
-            }
-            true
-        }
-        mPlayerBtn?.setOnClickListener {
-            myHandle?.removeCallbacks(myRunnable!!)
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-            try {
-                var playerType = mPlayerConfig?.getInt("pl") ?: 0
-                val exsitPlayerTypes = PlayerHelper.getExistPlayerTypes()
-                var playerTypeIdx = 0
-                val playerTypeSize = exsitPlayerTypes.size
-                for (i in 0 until playerTypeSize) {
-                    if (playerType == exsitPlayerTypes[i]) {
-                        if (i == playerTypeSize - 1) {
-                            playerTypeIdx = 0
-                        } else {
-                            playerTypeIdx = i + 1
-                        }
-                    }
-                }
-                playerType = exsitPlayerTypes[playerTypeIdx]
-                mPlayerConfig?.put("pl", playerType)
-                updatePlayerCfgView()
-                listener?.updatePlayerCfg()
-                listener?.replay(false)
-                listener?.setAllowSwitchPlayer(false)
-                hideBottom()
-            } catch (e: JSONException) {
-                e.printStackTrace()
-            }
-        }
-        setOnTvLongClickListener(mPlayerBtn) { view ->
-            myHandle?.removeCallbacks(myRunnable!!)
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-            FastClickCheckUtil.check(view)
-            try {
-                val playerType = mPlayerConfig?.getInt("pl") ?: 0
-                var defaultPos = 0
-                val players = PlayerHelper.getExistPlayerTypes()
-                val renders = ArrayList<Int>()
-                for (p in players.indices) {
-                    renders.add(p)
-                    if (players[p] == playerType) {
-                        defaultPos = p
-                    }
-                }
-                val act = dialogContext()
-                val dialog = SelectDialog<Int>(act)
-                dialog.setTip("请选择播放器")
-                dialog.setAdapter(object : SelectDialogAdapter.SelectDialogInterface<Int> {
-                    override fun click(value: Int, pos: Int) {
-                        try {
-                            dialog.cancel()
-                            val thisPlayType = players[pos]
-                            if (thisPlayType != playerType) {
-                                mPlayerConfig?.put("pl", thisPlayType)
-                                updatePlayerCfgView()
-                                listener?.updatePlayerCfg()
-                                listener?.replay(false)
-                                listener?.setAllowSwitchPlayer(false)
-                                hideBottom()
-                            }
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                        }
-                    }
-
-                    override fun getDisplay(valItem: Int): String {
-                        val pType = players[valItem]
-                        return PlayerHelper.getPlayerName(pType)
-                    }
-                }, object : DiffUtil.ItemCallback<Int>() {
-                    override fun areItemsTheSame(oldItem: Int, newItem: Int): Boolean {
-                        return oldItem == newItem
-                    }
-
-                    override fun areContentsTheSame(oldItem: Int, newItem: Int): Boolean {
-                        return oldItem == newItem
-                    }
-                }, renders, defaultPos)
-                dialog.show()
-            } catch (e: JSONException) {
-                e.printStackTrace()
-            }
-            true
-        }
-        mPlayerIJKBtn?.setOnClickListener {
-            myHandle?.removeCallbacks(myRunnable!!)
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-            try {
-                var ijk = mPlayerConfig?.getString("ijk") ?: ""
-                val codecs = ApiConfig.get().getIjkCodes() ?: return@setOnClickListener
-                for (i in codecs.indices) {
-                    if (ijk == codecs[i].getName()) {
-                        if (i >= codecs.size - 1) {
-                            ijk = codecs[0].getName() ?: ""
-                        } else {
-                            ijk = codecs[i + 1].getName() ?: ""
-                        }
-                        break
-                    }
-                }
-                mPlayerConfig?.put("ijk", ijk)
-                updatePlayerCfgView()
-                listener?.updatePlayerCfg()
-                listener?.replay(false)
-                hideBottom()
-            } catch (e: JSONException) {
-                e.printStackTrace()
-            }
-        }
-        mPlayerTimeResetBtn?.setOnClickListener {
-            myHandle?.removeCallbacks(myRunnable!!)
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-            try {
-                mPlayerConfig?.put("et", 0)
-                mPlayerConfig?.put("st", 0)
-                updatePlayerCfgView()
-                listener?.updatePlayerCfg()
-            } catch (e: JSONException) {
-                e.printStackTrace()
-            }
-        }
-        mPlayerTimeStartBtn?.setOnClickListener { showSkipTimeDialog("st", "片头") }
-        setOnTvLongClickListener(mPlayerTimeStartBtn) {
-            try {
-                mPlayerConfig?.put("st", 0)
-                updatePlayerCfgView()
-                listener?.updatePlayerCfg()
-            } catch (e: JSONException) {
-                e.printStackTrace()
-            }
-            true
-        }
-        mPlayerTimeSkipBtn?.setOnClickListener { showSkipTimeDialog("et", "片尾") }
-        setOnTvLongClickListener(mPlayerTimeSkipBtn) {
-            try {
-                mPlayerConfig?.put("et", 0)
-                updatePlayerCfgView()
-                listener?.updatePlayerCfg()
-            } catch (e: JSONException) {
-                e.printStackTrace()
-            }
-            true
-        }
-        mZimuBtn?.setOnClickListener { view ->
-            FastClickCheckUtil.check(view)
-            listener?.selectSubtitle()
-            hideBottom()
-        }
-        setOnTvLongClickListener(mZimuBtn) {
-            mSubtitleView?.visibility = View.GONE
-            mSubtitleView?.destroy()
-            mSubtitleView?.clearSubtitleCache()
-            mSubtitleView?.isInternal = false
-            mLyricView?.visibility = View.GONE
-            mLyricView?.destroy()
-            mLyricView?.clearSubtitleCache()
-            mExoSubtitleView?.visibility = View.GONE
-            hideBottom()
-            Toast.makeText(context, "字幕已关闭", Toast.LENGTH_SHORT).show()
-            true
-        }
-        mAudioTrackBtn?.setOnClickListener { view ->
-            FastClickCheckUtil.check(view)
-            listener?.selectAudioTrack()
-            hideBottom()
-        }
-        mVideoTrackBtn?.setOnClickListener { view ->
-            FastClickCheckUtil.check(view)
-            listener?.selectVideoTrack()
-            hideBottom()
-        }
-        mDanmuSettingBtn?.setOnClickListener { view ->
-            FastClickCheckUtil.check(view)
-            listener?.showDanmuSetting()
-        }
-        setOnTvLongClickListener(mDanmuSettingBtn) { view ->
-            FastClickCheckUtil.check(view)
-            val opened = listener?.toggleDanmu() ?: false
-            hideBottom()
-            Toast.makeText(context, if (opened) "弹幕已开启" else "弹幕已临时关闭", Toast.LENGTH_SHORT).show()
-            true
-        }
-        mDanmuSearchUiBtn?.setOnClickListener {
-            listener?.searchDanmuUi(false)
-            hideBottom()
-        }
-        setOnTvLongClickListener(mDanmuSearchUiBtn) {
-            listener?.searchDanmuUi(true)
-            hideBottom()
-            true
-        }
-        mLandscapePortraitBtn?.setOnClickListener { view ->
-            FastClickCheckUtil.check(view)
-            setLandscapePortrait()
-            hideBottom()
-        }
-        val disPlay = Hawk.get(HawkConfig.SCREEN_DISPLAY, GONE)
-        mTopRoot2?.visibility = disPlay
-        seekTime?.visibility = disPlay
-        net_play_speed?.visibility = disPlay
-        mPlayPauseTime?.visibility = disPlay
-        mScreenDisplay?.isSelected = disPlay == VISIBLE
-        mScreenDisplay?.setTextColor(if (disPlay == VISIBLE) resources.getColor(R.color.color_02F8E1) else Color.WHITE)
-        mScreenDisplay?.setOnClickListener {
-            val nextDisPlay = if (Hawk.get(HawkConfig.SCREEN_DISPLAY, GONE) == VISIBLE) GONE else VISIBLE
-            seekTime?.visibility = nextDisPlay
-            net_play_speed?.visibility = nextDisPlay
-            if (nextDisPlay == VISIBLE) mPlayPauseTime?.visibility = nextDisPlay
-            Hawk.put(HawkConfig.SCREEN_DISPLAY, nextDisPlay)
-            mScreenDisplay?.isSelected = nextDisPlay == VISIBLE
-            mScreenDisplay?.setTextColor(if (nextDisPlay == VISIBLE) resources.getColor(R.color.color_02F8E1) else Color.WHITE)
-            hideBottom()
-        }
-        mCastBtn?.setOnClickListener {
-            listener?.clickCast()
-        }
-        if (Build.VERSION.SDK_INT < 30) {
-            mCastBtn?.visibility = GONE
-        } else {
-            mCastBtn?.visibility = VISIBLE
-        }
-        mScreenDisplay?.nextFocusRightId = R.id.play_next
-        mNextBtn?.nextFocusLeftId = R.id.screen_display
-        com.fbox.mobile.MobilePlayerControls.install(this)
-        if (ScreenUtils.isTv(context)) {
-            configureTvControls()
-        }
-    }
-
-    private fun configureTvControls() {
-        backBtn?.visibility = INVISIBLE
-        backBtn?.isFocusable = false
-        mLockView?.visibility = INVISIBLE
-        mLockView?.isFocusable = false
-        mLandscapePortraitBtn?.visibility = GONE
-        mLandscapePortraitBtn?.isFocusable = false
-        mPlayBtnGroup?.let { group ->
-            for (i in 0 until group.childCount) {
-                val child = group.getChildAt(i)
-                if (child is TextView && child.id != R.id.play_label && child.id != R.id.play_time_start_end_text) {
-                    child.gravity = Gravity.CENTER
-                }
-            }
-        }
-        updateTvControlFocusOrder()
-    }
-
-    private fun visiblePlayControls(): List<View> {
-        val group = mPlayBtnGroup ?: return emptyList()
-        val result = ArrayList<View>()
-        for (i in 0 until group.childCount) {
-            val child = group.getChildAt(i)
-            if (child.visibility == VISIBLE && child.isFocusable) {
-                result.add(child)
-            }
-        }
-        return result
-    }
-
-    private fun updateTvControlFocusOrder() {
-        val visible = visiblePlayControls()
-        val hasParse = mParseRoot?.visibility == VISIBLE && (mGridParseView?.adapter?.itemCount ?: 0) > 0
-        val downTarget = if (hasParse) R.id.mGridParseView else R.id.seekBar
-        visible.forEachIndexed { index, view ->
-            view.nextFocusLeftId = visible[(index + visible.size - 1) % visible.size].id
-            view.nextFocusRightId = visible[(index + 1) % visible.size].id
-            view.nextFocusDownId = downTarget
-            view.nextFocusUpId = view.id
-        }
-        val seekUpTarget = if (hasParse) R.id.mGridParseView else (visible.firstOrNull()?.id ?: R.id.play_next)
-        mSeekBar?.nextFocusUpId = seekUpTarget
-        mSeekBar?.nextFocusDownId = R.id.seekBar
-    }
-
-    private fun dialogContext(): Context {
-        return context.findScreenController()
-            ?: (mActivity as? com.github.tvbox.osc.ui.activity.MainActivity)?.currentScreen
-            ?: context
-    }
+    private fun dialogContext(): Context =
+        context.findScreenController() ?: mActivity ?: context
 
     private fun showSkipTimeDialog(key: String, title: String) {
-        val activity = dialogContext()
-        val config = mPlayerConfig ?: return
-        val dialog = com.github.tvbox.osc.ui.dialog.BaseDialog(activity)
-        dialog.setTitle("${title}设置")
-        // Capture once so the displayed shortcut and saved value refer to the same position.
-        val position = mControlWrapper.getCurrentPosition()
-        val duration = mControlWrapper.getDuration()
-        val shortcutMs = when {
-            position < 0 -> null
-            key == "st" -> position.takeIf { duration <= 0 || it < duration }
-            duration > 0 && position < duration -> duration - position
-            else -> null
-        }
-        val shortcutSeconds = shortcutMs?.div(1000)?.takeIf { it <= Int.MAX_VALUE }?.toInt()
-        val shortcutTitle = if (key == "st") "使用当前进度" else "使用剩余时间"
-        val body = android.widget.LinearLayout(activity).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-        }
-        body.addView(TextView(activity).apply {
-            text = if (shortcutSeconds != null) {
-                "取打开设置时的播放进度，点击即保存。也可输入秒数，0 表示不跳过。"
-            } else {
-                "暂未获取有效的${if (key == "st") "播放进度" else "剩余时间"}，可手动输入秒数，0 表示不跳过。"
-            }
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            setPadding(0, 0, 0, com.fbox.mobile.MobileSheets.dp(activity, 12f))
-        })
-        val input = android.widget.EditText(activity).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-            setSingleLine(true)
-            setText(config.optInt(key, 0).toString())
-            setSelectAllOnFocus(true)
-            contentDescription = "${title}时长（秒）"
-            setTextColor(Color.WHITE)
-            setBackgroundResource(R.drawable.mobile_input)
-            val padding = com.fbox.mobile.MobileSheets.dp(activity, 12f)
-            setPadding(padding, padding, padding, padding)
-        }
-        body.addView(input, android.widget.LinearLayout.LayoutParams(-1, com.fbox.mobile.MobileSheets.dp(activity, 56f)))
-        val validation = TextView(activity).apply {
-            setTextColor(0xFFFF8A80.toInt())
-            textSize = 13f
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            visibility = GONE
-            setPadding(0, com.fbox.mobile.MobileSheets.dp(activity, 8f), 0, 0)
-        }
-        body.addView(validation, LinearLayout.LayoutParams(-1, -2))
-        fun showError(message: String) {
-            input.error = message
-            validation.text = message
-            validation.visibility = VISIBLE
-        }
-        fun save(seconds: Int) {
-            val duration = mControlWrapper.getDuration()
-            val other = config.optInt(if (key == "st") "et" else "st", 0)
-            if (seconds < 0 || (seconds > 0 && duration > 0 && (seconds.toLong() + other) * 1000 >= duration)) {
-                showError("片头和片尾总时长必须小于视频时长")
-                return
-            }
-            config.put(key, seconds)
+        myHandle?.removeCallbacks(myRunnable!!)
+        skipDialogKey = key
+        skipDialogTitle = title
+        skipDialogSeconds = mPlayerConfig?.optInt(key, 0) ?: 0
+    }
+
+    private fun saveSkipTime(key: String, seconds: Int) {
+        val safe = seconds.coerceAtLeast(0)
+        try {
+            mPlayerConfig?.put(key, safe)
             updatePlayerCfgView()
             listener?.updatePlayerCfg()
-            com.fbox.mobile.MobileSheets.hideKeyboard(input)
-            dialog.dismiss()
+        } catch (e: JSONException) {
+            e.printStackTrace()
         }
-        fun submit() {
-            val seconds = input.text.toString().trim().toIntOrNull()
-            if (seconds == null) showError("请输入有效的秒数") else save(seconds)
-        }
-        val shortcutLabel = if (shortcutSeconds != null) {
-            "$shortcutTitle · ${stringForTime(safeTimeMs(shortcutSeconds.toLong() * 1000))}"
-        } else "$shortcutTitle · 暂不可用"
-        val shortcut = LinearLayout(activity).apply {
-            gravity = android.view.Gravity.CENTER
-            minimumHeight = com.fbox.mobile.MobileSheets.dp(activity, 56f)
-            val padding = com.fbox.mobile.MobileSheets.dp(activity, 12f)
-            setPadding(padding, padding, padding, padding)
-            setBackgroundResource(R.drawable.mobile_surface)
-            contentDescription = shortcutLabel
-            isEnabled = shortcutSeconds != null
-            isFocusable = isEnabled
-            alpha = if (isEnabled) 1f else 0.5f
-            addView(ImageView(activity).apply {
-                setImageResource(if (key == "st") R.drawable.ic_action_intro else R.drawable.ic_action_outro)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(com.fbox.mobile.MobileSheets.dp(activity, 22f),
-                com.fbox.mobile.MobileSheets.dp(activity, 22f)).apply {
-                marginEnd = com.fbox.mobile.MobileSheets.dp(activity, 8f)
-            })
-            addView(TextView(activity).apply {
-                text = shortcutLabel
-                textSize = 15f
-                setTextColor(Color.WHITE)
-                gravity = android.view.Gravity.CENTER
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            })
-            setOnClickListener { shortcutSeconds?.let { save(it) } }
-        }
-        body.addView(shortcut, 0, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = com.fbox.mobile.MobileSheets.dp(activity, 12f)
-        })
-        input.setOnEditorActionListener { _, action, _ ->
-            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { submit(); true } else false
-        }
-        val isTv = ScreenUtils.isTv(activity)
-        val actions = android.widget.LinearLayout(activity).apply { gravity = android.view.Gravity.END }
-        val reset = if (isTv) {
-            TextView(activity).apply {
-                text = "不跳过$title"
-                contentDescription = "不跳过$title"
-                textSize = 15f
-                setTextColor(Color.WHITE)
-                gravity = android.view.Gravity.CENTER
-                isFocusable = true
-                minimumHeight = com.fbox.mobile.MobileSheets.dp(activity, 48f)
-                val padH = com.fbox.mobile.MobileSheets.dp(activity, 16f)
-                setPadding(padH, 0, padH, 0)
-                setBackgroundResource(R.drawable.mobile_surface)
-                setOnClickListener { save(0) }
-            }
-        } else {
-            com.fbox.mobile.MobileSheets.action(activity, "不跳过$title").apply {
-                setOnClickListener { save(0) }
-                com.fbox.mobile.MobileActions.bind(this, R.drawable.ic_action_reset, "不跳过$title")
-            }
-        }
-        val confirm = if (isTv) {
-            TextView(activity).apply {
-                text = "保存"
-                contentDescription = "保存${title}时长"
-                textSize = 15f
-                setTextColor(Color.WHITE)
-                gravity = android.view.Gravity.CENTER
-                isFocusable = true
-                minimumHeight = com.fbox.mobile.MobileSheets.dp(activity, 48f)
-                val padH = com.fbox.mobile.MobileSheets.dp(activity, 20f)
-                setPadding(padH, 0, padH, 0)
-                setBackgroundResource(R.drawable.mobile_accent)
-                setOnClickListener { submit() }
-            }
-        } else {
-            com.fbox.mobile.MobileSheets.action(activity, "保存${title}时长").apply {
-                setOnClickListener { submit() }
-                com.fbox.mobile.MobileActions.bind(this, R.drawable.ic_action_save, "保存${title}时长")
-            }
-        }
-        val btnWidth = if (isTv) -2 else com.fbox.mobile.MobileSheets.dp(activity, 48f)
-        actions.addView(reset, android.widget.LinearLayout.LayoutParams(btnWidth, -2).apply {
-            marginEnd = com.fbox.mobile.MobileSheets.dp(activity, 8f)
-        })
-        actions.addView(confirm, android.widget.LinearLayout.LayoutParams(btnWidth, -2))
-        body.addView(actions, android.widget.LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = com.fbox.mobile.MobileSheets.dp(activity, 12f)
-        })
-        dialog.setContentView(body)
-        dialog.show()
+        skipDialogKey = null
+        resetAutoHideTimer()
     }
 
     private fun showScaleDialog() {
-        try {
-            val scaleType = mPlayerConfig?.getInt("sc") ?: 0
-            val scales = ArrayList<Int>()
-            for (i in 0..5) scales.add(i)
-            val act = dialogContext()
-            val dialog = SelectDialog<Int>(act)
-            dialog.setTip("请选择画面尺寸")
-            dialog.setAdapter(object : SelectDialogAdapter.SelectDialogInterface<Int> {
+        val scaleOptions = arrayListOf(0, 1, 2, 3, 4, 5)
+        val currentScale = mPlayerConfig?.optInt("sc", 0) ?: 0
+        val dialog = SelectDialog<Int>(dialogContext())
+        dialog.setTip("选择画面缩放")
+        dialog.setAdapter(
+            object : SelectDialogAdapter.SelectDialogInterface<Int> {
                 override fun click(value: Int, pos: Int) {
+                    dialog.dismiss()
                     try {
-                        dialog.cancel()
                         mPlayerConfig?.put("sc", value)
                         updatePlayerCfgView()
                         listener?.updatePlayerCfg()
-                        mControlWrapper.setScreenScaleType(value)
+                        mControlWrapper?.setScreenScaleType(value)
                     } catch (e: JSONException) {
                         e.printStackTrace()
                     }
                 }
 
-                override fun getDisplay(value: Int): String {
-                    return PlayerHelper.getScaleName(value)
-                }
-            }, object : DiffUtil.ItemCallback<Int>() {
-                override fun areItemsTheSame(oldItem: Int, newItem: Int): Boolean {
-                    return oldItem == newItem
-                }
-
-                override fun areContentsTheSame(oldItem: Int, newItem: Int): Boolean {
-                    return oldItem == newItem
-                }
-            }, scales, scaleType)
-            dialog.show()
-        } catch (e: JSONException) {
-            e.printStackTrace()
-        }
+                override fun getDisplay(value: Int): String = PlayerHelper.getScaleName(value)
+            },
+            object : DiffUtil.ItemCallback<Int>() {
+                override fun areItemsTheSame(oldItem: Int, newItem: Int) = oldItem == newItem
+                override fun areContentsTheSame(oldItem: Int, newItem: Int) = oldItem == newItem
+            },
+            scaleOptions,
+            scaleOptions.indexOf(currentScale).coerceAtLeast(0)
+        )
+        dialog.show()
     }
 
     private fun showSpeedDialog() {
-        try {
-            val speed = (mPlayerConfig?.getDouble("sp") ?: 1.0).toFloat()
-            val speeds = ArrayList<Float>()
-            val speedOptions = floatArrayOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f)
-            for (value in speedOptions) speeds.add(value)
-            val defaultPos = speeds.indexOf(speed)
-            val act = dialogContext()
-            val dialog = SelectDialog<Float>(act)
-            dialog.setTip("请选择播放倍速")
-            dialog.setAdapter(object : SelectDialogAdapter.SelectDialogInterface<Float> {
+        val speedOptions = arrayListOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f)
+        val currentSpeed = (mPlayerConfig?.optDouble("sp", 1.0) ?: 1.0).toFloat()
+        val dialog = SelectDialog<Float>(dialogContext())
+        dialog.setTip("选择播放倍速")
+        dialog.setAdapter(
+            object : SelectDialogAdapter.SelectDialogInterface<Float> {
                 override fun click(value: Float, pos: Int) {
+                    dialog.dismiss()
                     try {
-                        dialog.cancel()
                         mPlayerConfig?.put("sp", value.toDouble())
                         updatePlayerCfgView()
                         listener?.updatePlayerCfg()
-                        speed_old = value
-                        mControlWrapper.setSpeed(value)
+                        mControlWrapper?.setSpeed(value)
                     } catch (e: JSONException) {
                         e.printStackTrace()
                     }
                 }
 
-                override fun getDisplay(value: Float): String {
-                    return "${value}x"
-                }
-            }, object : DiffUtil.ItemCallback<Float>() {
-                override fun areItemsTheSame(oldItem: Float, newItem: Float): Boolean {
-                    return oldItem == newItem
-                }
-
-                override fun areContentsTheSame(oldItem: Float, newItem: Float): Boolean {
-                    return oldItem == newItem
-                }
-            }, speeds, if (defaultPos < 0) 1 else defaultPos)
-            dialog.show()
-        } catch (e: JSONException) {
-            e.printStackTrace()
-        }
+                override fun getDisplay(value: Float): String = String.format(Locale.US, "%.2fx", value).replace(".00x", ".0x")
+            },
+            object : DiffUtil.ItemCallback<Float>() {
+                override fun areItemsTheSame(oldItem: Float, newItem: Float) = oldItem == newItem
+                override fun areContentsTheSame(oldItem: Float, newItem: Float) = oldItem == newItem
+            },
+            speedOptions,
+            speedOptions.indexOfFirst { Math.abs(it - currentSpeed) < 0.05f }.coerceAtLeast(2)
+        )
+        dialog.show()
     }
 
-    private fun hideLiveAboutBtn() {
-        if (mControlWrapper != null && mControlWrapper.getDuration() == 0L) {
-            mPlayerSpeedBtn?.visibility = GONE
-            mPlayerTimeStartEndText?.visibility = GONE
-            mPlayerTimeStartBtn?.visibility = VISIBLE
-            mPlayerTimeSkipBtn?.visibility = VISIBLE
-            mPlayerTimeResetBtn?.visibility = GONE
-        } else {
-            mPlayerSpeedBtn?.visibility = View.VISIBLE
-            mPlayerTimeStartEndText?.visibility = GONE
-            mPlayerTimeStartBtn?.visibility = View.VISIBLE
-            mPlayerTimeSkipBtn?.visibility = View.VISIBLE
-            mPlayerTimeResetBtn?.visibility = View.VISIBLE
-        }
-        if (ScreenUtils.isTv(context)) {
-            updateTvControlFocusOrder()
+    private fun showPlayerTypeDialog() {
+        val types = arrayListOf(0, 1, 2)
+        val current = mPlayerConfig?.optInt("pl", 1) ?: 1
+        val dialog = SelectDialog<Int>(dialogContext())
+        dialog.setTip("选择播放器内核")
+        dialog.setAdapter(
+            object : SelectDialogAdapter.SelectDialogInterface<Int> {
+                override fun click(value: Int, pos: Int) {
+                    dialog.dismiss()
+                    try {
+                        mPlayerConfig?.put("pl", value)
+                        updatePlayerCfgView()
+                        listener?.updatePlayerCfg()
+                        listener?.replay(false)
+                    } catch (e: JSONException) {
+                        e.printStackTrace()
+                    }
+                }
+
+                override fun getDisplay(value: Int): String = PlayerHelper.getPlayerName(value)
+            },
+            object : DiffUtil.ItemCallback<Int>() {
+                override fun areItemsTheSame(oldItem: Int, newItem: Int) = oldItem == newItem
+                override fun areContentsTheSame(oldItem: Int, newItem: Int) = oldItem == newItem
+            },
+            types,
+            types.indexOf(current).coerceAtLeast(0)
+        )
+        dialog.show()
+    }
+
+    private fun cycleIjkCodec() {
+        val codes: List<IJKCode> = ApiConfig.get().getIjkCodes().orEmpty()
+        if (codes.isEmpty()) return
+        val current = mPlayerConfig?.optString("ijk", "") ?: ""
+        val idx = codes.indexOfFirst { it.getName() == current }
+        val next = codes[(idx + 1) % codes.size]
+        try {
+            mPlayerConfig?.put("ijk", next.getName())
+            updatePlayerCfgView()
+            listener?.updatePlayerCfg()
+            listener?.replay(false)
+        } catch (e: JSONException) {
+            e.printStackTrace()
         }
     }
 
     fun initLandscapePortraitBtnInfo() {
-        val isPortrait = !ScreenUtils.isTv(context) && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        // The landscape back button occupies the top start corner; keep the title beside it.
-        val titleInset = if (!isPortrait && !ScreenUtils.isTv(context)) {
-            com.fbox.mobile.MobileSheets.dp(context, 48f)
-        } else 0
-        mTopRoot1?.apply { setPaddingRelative(titleInset, paddingTop, paddingEnd, paddingBottom) }
-        mCurrentTime?.visibility = if (isPortrait) GONE else VISIBLE
-        mTotalTime?.visibility = if (isPortrait) GONE else VISIBLE
-        if (isPortrait) {
-            backBtn?.visibility = INVISIBLE
-            mLockView?.visibility = INVISIBLE
-        }
-        updatePortraitMenu(isPortrait)
-
-        val btn = mLandscapePortraitBtn ?: return
-        var showButton = false
-        val act = mActivity
-        if (mControlWrapper != null && act != null && !ScreenUtils.isTv(act)) {
-            val videoSize = mControlWrapper.getVideoSize()
-            val width = videoSize[0]
-            val height = videoSize[1]
-            val duration = safeTimeMs(mControlWrapper.getDuration()).toLong()
-            val shortVideo = duration in 1..719999
-            showButton = width > 0 && height > 0 && (width <= height || shortVideo) && ScreenUtils.getSqrt(act) < 10.0
-        }
-        btn.visibility = if (showButton) VISIBLE else GONE
-        if (showButton) btn.text = if (isPortrait) "横屏" else "竖屏"
-    }
-
-    private fun updatePortraitMenu(isPortrait: Boolean) {
-        val portrait = !ScreenUtils.isTv(context) && isPortrait
-        if (portrait) {
-            mParseRoot?.visibility = GONE
-            mPlayLabel?.visibility = GONE
-            mPlayrefresh?.visibility = GONE
-            mPlayerScaleBtn?.visibility = GONE
-            mPlayerIJKBtn?.visibility = GONE
-            mPlayerTimeStartEndText?.visibility = GONE
-            mPlayerTimeStartBtn?.visibility = VISIBLE
-            mPlayerTimeSkipBtn?.visibility = VISIBLE
-            mPlayerTimeResetBtn?.visibility = GONE
-            mCastBtn?.visibility = if (Build.VERSION.SDK_INT >= 30) VISIBLE else GONE
-            mZimuBtn?.visibility = GONE
-            mAudioTrackBtn?.visibility = GONE
-            mVideoTrackBtn?.visibility = GONE
-            mDanmuSettingBtn?.visibility = VISIBLE
-            mDanmuSearchUiBtn?.visibility = VISIBLE
-            mScreenDisplay?.visibility = GONE
-            return
-        }
-
-        mParseRoot?.visibility = if (showParse) VISIBLE else GONE
-        mPlayrefresh?.visibility = VISIBLE
-        mPlayerScaleBtn?.visibility = VISIBLE
-        mPlayerTimeStartEndText?.visibility = GONE
-        mPlayerTimeStartBtn?.visibility = VISIBLE
-        mPlayerTimeSkipBtn?.visibility = VISIBLE
-        mPlayerTimeResetBtn?.visibility = VISIBLE
-        mZimuBtn?.visibility = VISIBLE
-        mScreenDisplay?.visibility = VISIBLE
-        mCastBtn?.visibility = if (Build.VERSION.SDK_INT < 30) GONE else VISIBLE
-        if (ScreenUtils.isTv(context)) {
-            mLandscapePortraitBtn?.visibility = GONE
-        }
-        if (mPlayerConfig != null) updatePlayerCfgView()
-        updateDanmuBtn()
-        updateDanmuSearchUiBtn()
-        if (ScreenUtils.isTv(context)) {
-            updateTvControlFocusOrder()
-        }
+        orientationLabel = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) "横屏" else "竖屏"
     }
 
     fun setLandscapePortrait() {
         val act = mActivity ?: return
-        if (ScreenUtils.isTv(act)) return
-        if (act.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-            mLandscapePortraitBtn?.text = "竖屏"
-            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        act.requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
-            mLandscapePortraitBtn?.text = "横屏"
-            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
+        initLandscapePortraitBtnInfo()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -1245,21 +507,17 @@ class VodController(context: Context) : BaseController(context) {
     }
 
     fun initSubtitleInfo() {
-        val act = mActivity ?: return
-        val subtitleTextSize = SubtitleHelper.getTextSize(act)
-        mSubtitleView?.setTextSize(subtitleTextSize.toFloat())
-    }
-
-    override fun getLayoutId(): Int {
-        return R.layout.player_vod_control_view
+        val textSize = SubtitleHelper.getTextSize(mActivity)
+        mSubtitleView?.setTextSize(textSize.toFloat())
+        mLyricView?.setTextSize(textSize.toFloat())
     }
 
     fun showParse(userJxList: Boolean) {
         showParse = userJxList
-        val isPortrait = !ScreenUtils.isTv(context) && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        mParseRoot?.visibility = if (showParse && !isPortrait) VISIBLE else GONE
-        if (ScreenUtils.isTv(context)) {
-            updateTvControlFocusOrder()
+        if (userJxList) {
+            parseList.clear()
+            parseList.addAll(ApiConfig.get().getParseBeanList())
+            activeParseName = ApiConfig.get().getDefaultParse()?.getName() ?: ""
         }
     }
 
@@ -1269,75 +527,65 @@ class VodController(context: Context) : BaseController(context) {
     }
 
     fun updatePlayerCfgView() {
+        val cfg = mPlayerConfig ?: return
         try {
-            val cfg = mPlayerConfig ?: return
-            val playerType = cfg.getInt("pl")
-            mPlayerBtn?.text = getPlayerShortName(playerType)
-            mPlayerScaleBtn?.text = PlayerHelper.getScaleName(cfg.getInt("sc"))
-            mPlayerIJKBtn?.text = getCodecShortName(cfg.getString("ijk"))
-            mPlayerIJKBtn?.visibility = if (playerType == 1) VISIBLE else GONE
-            mPlayerScaleBtn?.text = PlayerHelper.getScaleName(cfg.getInt("sc"))
-            mPlayerSpeedBtn?.text = cfg.getDouble("sp").toString() + "x"
-            val start = cfg.getInt("st")
-            val end = cfg.getInt("et")
-            mPlayerTimeStartBtn?.text = if (start == 0) "片头" else stringForTime(start * 1000)
-            mPlayerTimeSkipBtn?.text = if (end == 0) "片尾" else stringForTime(end * 1000)
-            mAudioTrackBtn?.visibility = if (playerType == 1 || playerType == 2) VISIBLE else GONE
-            mVideoTrackBtn?.visibility = if (playerType == 1 || playerType == 2) VISIBLE else GONE
-            if (ScreenUtils.isTv(context)) {
-                updateTvControlFocusOrder()
-            }
-        } catch (e: JSONException) {
+            val playerType = cfg.optInt("pl", 1)
+            playerLabel = getPlayerShortName(playerType)
+            val scale = cfg.optInt("sc", 0)
+            scaleLabel = PlayerHelper.getScaleName(scale)
+            val speed = cfg.optDouble("sp", 1.0).toFloat()
+            speedLabel = String.format(Locale.US, "%.2fx", speed).replace(".00x", ".0x")
+            codecLabel = getCodecShortName(cfg.optString("ijk", ""))
+            val st = cfg.optInt("st", 0)
+            val et = cfg.optInt("et", 0)
+            skipStartLabel = if (st > 0) "片头 ${stringForTime(st * 1000)}" else "片头"
+            skipEndLabel = if (et > 0) "片尾 ${stringForTime(et * 1000)}" else "片尾"
+            hasSkipTime = st > 0 || et > 0
+        } catch (e: Exception) {
             e.printStackTrace()
         }
     }
 
-    private fun getPlayerShortName(playerType: Int): String {
-        return PlayerHelper.getPlayerName(playerType)
+    private fun getPlayerShortName(playerType: Int): String = when (playerType) {
+        0 -> "系统"
+        1 -> "IJK"
+        2 -> "EXO"
+        else -> PlayerHelper.getPlayerName(playerType)
     }
 
-    private fun getCodecShortName(codecName: String?): String {
-        if ("硬解码" == codecName) return "硬解"
-        if ("软解码" == codecName) return "软解"
-        return codecName ?: ""
+    private fun getCodecShortName(codecName: String?): String = when {
+        codecName.isNullOrEmpty() -> "默认"
+        codecName.contains("硬") -> "硬解"
+        codecName.contains("软") -> "软解"
+        else -> codecName
     }
 
     fun setTitle(playTitleInfo: String?) {
-        mPlayTitle?.text = playTitleInfo ?: ""
-        mPlayTitle1?.text = playTitleInfo ?: ""
+        playTitle = playTitleInfo ?: ""
     }
 
     fun setUrlTitle(playTitleInfo: String?) {
-        mPlayTitle?.text = playTitleInfo ?: ""
+        if (!playTitleInfo.isNullOrEmpty() && playTitle.isEmpty()) {
+            playTitle = playTitleInfo
+        }
     }
 
     fun resetSpeed() {
         skipEnd = true
-        mHandler.removeMessages(1004)
-        mHandler.sendEmptyMessageDelayed(1004, 100)
+        mHandler.sendEmptyMessage(1004)
     }
 
     fun setHasDanmu(hasDanmu: Boolean) {
-        this.hasDanmu = hasDanmu
+        this.danmuAvailable = hasDanmu
         updateDanmuBtn()
     }
 
     fun updateDanmuBtn() {
-        if (mDanmuSettingBtn == null) return
-        mDanmuSettingBtn?.visibility = VISIBLE
-        updatePlayLabelVisibility()
-        if (ScreenUtils.isTv(context)) updateTvControlFocusOrder()
+        danmuEnabled = Hawk.get(HawkConfig.DANMU_OPEN, true)
     }
 
     fun updateDanmuSearchUiBtn() {
-        if (mDanmuSearchUiBtn == null) return
-        mDanmuSearchUiBtn?.visibility = VISIBLE
-        updatePlayLabelVisibility()
-        if (ScreenUtils.isTv(context)) updateTvControlFocusOrder()
-    }
-
-    private fun updatePlayLabelVisibility() {
-        mPlayLabel?.visibility = GONE
+        // Always available in unified bar
     }
 
     interface VodControlListener {
@@ -1365,209 +613,72 @@ class VodController(context: Context) : BaseController(context) {
         this.listener = listener
     }
 
-    private fun keepSeekBarActive() {
-        if (myHandle != null && myRunnable != null) {
-            myHandle?.removeCallbacks(myRunnable!!)
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-        }
-        mHandler.removeMessages(1002)
-        mHandler.removeMessages(1003)
-        if (mBottomRoot != null && mBottomRoot?.visibility != VISIBLE) {
-            mHandler.sendEmptyMessage(1002)
-        }
+    private fun resetAutoHideTimer() {
+        myHandle?.removeCallbacks(myRunnable!!)
+        myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
     }
 
-    private fun beginSeekBarTracking() {
-        keepSeekBarActive()
-        if (mIsDragging) return
-        mIsDragging = true
-        mControlWrapper.stopProgress()
-        mControlWrapper.stopFadeOut()
-    }
-
-    private fun finishSeekBarTracking() {
-        keepSeekBarActive()
-        val newPosition = getSeekBarPosition(mSeekBar?.progress ?: 0)
-        mControlWrapper.seekTo(newPosition)
-        mIsDragging = false
-        mSeekBarKeyTracking = false
-        mControlWrapper.startProgress()
-        mControlWrapper.startFadeOut()
-    }
-
-    private fun getSeekBarPosition(progress: Int): Long {
-        val duration = safeTimeMs(mControlWrapper.getDuration()).toLong()
-        val max = mSeekBar?.max ?: 0
-        if (duration <= 0 || max <= 0) {
-            return 0
-        }
-        return (duration * progress) / max
-    }
-
-    private fun updateSeekBarTime(progress: Int) {
-        val newPosition = getSeekBarPosition(progress)
-        mCurrentTime?.text = stringForTime(safeTimeMs(newPosition))
-    }
-
-    private fun moveSeekBarByKey(dir: Int) {
-        val seekBar = mSeekBar ?: return
-        val duration = safeTimeMs(mControlWrapper.getDuration())
-        if (duration <= 0 || seekBar.max <= 0) return
-        var progress = seekBar.progress + getSeekBarKeyProgress(duration) * dir
-        if (progress < 0) {
-            progress = 0
-        } else if (progress > seekBar.max) {
-            progress = seekBar.max
-        }
-        seekBar.progress = progress
-        updateSeekBarTime(progress)
-        updateSeekUI(safeTimeMs(mControlWrapper.getCurrentPosition()), safeTimeMs(getSeekBarPosition(progress)), duration)
-    }
-
-    private fun getSeekBarKeyProgress(duration: Int): Int {
-        val increment: Long = if (duration > 3 * 60 * 60 * 1000) {
-            5 * 60 * 1000L
-        } else if (duration > 30 * 60 * 1000) {
-            60 * 1000L
-        } else if (duration > 15 * 60 * 1000) {
-            30 * 1000L
-        } else if (duration > 10 * 60 * 1000) {
-            15 * 1000L
-        } else {
-            10 * 1000L
-        }
-        val max = mSeekBar?.max ?: 0
-        return Math.max(1, (increment * max / duration).toInt())
-    }
-
-    @SuppressLint("SetTextI18n")
     override fun setProgress(duration: Int, position: Int) {
-        if (mIsDragging) return
         super.setProgress(duration, position)
-        if (skipEnd && position != 0 && duration != 0) {
-            var et = 0
-            try {
-                et = mPlayerConfig?.getInt("et") ?: 0
-            } catch (e: JSONException) {
-                e.printStackTrace()
-            }
-            if (et > 0 && position + (et * 1000) >= duration) {
-                skipEnd = false
-                listener?.playNext(true)
-            }
-        }
-        mCurrentTime?.text = stringForTime(position)
-        mTotalTime?.text = stringForTime(duration)
-        seekTime?.text = formatSeekTime(position) + " | " + formatSeekTime(duration)
-        if (duration > 0) {
-            mSeekBar?.isEnabled = true
-            val pos = (position * 1.0 / duration * (mSeekBar?.max ?: 0)).toInt()
-            mSeekBar?.progress = pos
-        } else {
-            mSeekBar?.isEnabled = false
-        }
-        val percent = mControlWrapper.getBufferedPercentage()
-        if (percent >= 95) {
-            mSeekBar?.secondaryProgress = mSeekBar?.max ?: 0
-        } else {
-            mSeekBar?.secondaryProgress = percent * 10
-        }
-    }
+        if (mIsDragging) return
+        val dur = safeTimeMs(duration.toLong()).toLong()
+        val pos = safeTimeMs(position.toLong()).toLong()
+        durationMs = dur
+        positionMs = pos
+        currTimeText = stringForTime(pos.toInt())
+        totalTimeText = stringForTime(dur.toInt())
+        sliderProgress = if (dur > 0) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
 
-    private fun formatSeekTime(timeMs: Int): String {
-        val totalSeconds = Math.max(0, timeMs) / 1000
-        val seconds = totalSeconds % 60
-        val minutes = (totalSeconds / 60) % 60
-        val hours = totalSeconds / 3600
-        return if (hours > 0) {
-            String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+        // Skip end check
+        val et = mPlayerConfig?.optInt("et", 0) ?: 0
+        if (et > 0 && dur > 0 && skipEnd && dur - pos <= et * 1000L && pos > 5000L) {
+            skipEnd = false
+            listener?.playNext(true)
         }
     }
 
     fun tvSlideStop() {
         if (!simSlideStart) return
         mControlWrapper.seekTo(simSeekPosition.toLong())
-        if (!mControlWrapper.isPlaying()) {
-            mControlWrapper.start()
-        }
+        if (!mControlWrapper.isPlaying()) mControlWrapper.start()
         simSlideStart = false
         simSeekPosition = 0
         simSlideOffset = 0
+        mHandler.sendEmptyMessageDelayed(1001, 600)
     }
 
     fun tvSlideStart(dir: Int) {
-        val duration = safeTimeMs(mControlWrapper.getDuration())
+        val duration = mControlWrapper.getDuration().toInt()
         if (duration <= 0) return
-
-        val currentTime = System.currentTimeMillis()
-        val baseSkip = 10000
-        val accelerationFactor = 2.0f
-        val threshold = 800L
-
         if (!simSlideStart) {
             simSlideStart = true
-            simSlideOffset = (baseSkip * dir).toLong()
-        } else {
-            if (currentTime - lastSlideTime <= threshold) {
-                simSlideOffset += (baseSkip * accelerationFactor * dir).toLong()
-            } else {
-                simSlideOffset = (baseSkip * dir).toLong()
-            }
+            simSeekPosition = mControlWrapper.getCurrentPosition().toInt()
+            simSlideOffset = 0
         }
-        lastSlideTime = currentTime
-        val currentPosition = safeTimeMs(mControlWrapper.getCurrentPosition())
-        var position = (currentPosition + simSlideOffset).toInt()
-        if (position > duration) position = duration
-        if (position < 0) position = 0
-        updateSeekUI(currentPosition, position, duration)
-        simSeekPosition = position
+        val now = System.currentTimeMillis()
+        val step = if (now - lastSlideTime < 250) 15000 else 10000
+        lastSlideTime = now
+        simSeekPosition = (simSeekPosition + dir * step).coerceIn(0, duration)
+        updateSeekUI(mControlWrapper.getCurrentPosition().toInt(), simSeekPosition, duration)
     }
 
     override fun updateSeekUI(curr: Int, seekTo: Int, duration: Int) {
-        super.updateSeekUI(curr, seekTo, duration)
-        if (seekTo > curr) {
-            mProgressIcon?.setImageResource(R.drawable.exo_icon_fastforward)
-        } else {
-            mProgressIcon?.setImageResource(R.drawable.exo_icon_rewind)
-        }
-        mProgressText?.text = stringForTime(seekTo) + " / " + stringForTime(duration)
-        mHandler.sendEmptyMessage(1000)
+        seekProgressText = "${stringForTime(seekTo)} / ${stringForTime(duration)}"
         mHandler.removeMessages(1001)
-        mHandler.sendEmptyMessageDelayed(1001, 1000)
+        mHandler.sendEmptyMessage(1000)
     }
 
     override fun onPlayStateChanged(playState: Int) {
         super.onPlayStateChanged(playState)
         videoPlayState = playState
         when (playState) {
-            VideoView.STATE_IDLE -> {}
-            VideoView.STATE_PLAYING -> {
-                initLandscapePortraitBtnInfo()
-                startProgress()
-            }
-            VideoView.STATE_PAUSED -> {
-                mTopRoot1?.visibility = GONE
-                mPlayLoadNetSpeedRightTop?.visibility = GONE
-                if (isBottomVisible()) {
-                    hideBottom()
-                }
-                showPauseRoot()
-                mPlayTitle?.visibility = VISIBLE
-            }
-            VideoView.STATE_ERROR -> {
-                listener?.errReplay()
-            }
             VideoView.STATE_PREPARED -> {
-                mPlayLoadNetSpeed?.visibility = GONE
-                hideLiveAboutBtn()
                 listener?.prepared()
-            }
-            VideoView.STATE_BUFFERED,
-            VideoView.STATE_PREPARING,
-            VideoView.STATE_BUFFERING -> {
-                mPlayLoadNetSpeed?.visibility = GONE
+                val st = mPlayerConfig?.optInt("st", 0) ?: 0
+                if (st > 0 && mControlWrapper.getCurrentPosition() < st * 1000L) {
+                    mControlWrapper.seekTo(st * 1000L)
+                }
+                mHandler.sendEmptyMessage(1004)
             }
             VideoView.STATE_PLAYBACK_COMPLETED -> {
                 listener?.playNext(true)
@@ -1575,59 +686,24 @@ class VodController(context: Context) : BaseController(context) {
         }
     }
 
-    fun isBottomVisible(): Boolean {
-        return mBottomRoot?.visibility == VISIBLE
-    }
+    fun isBottomVisible(): Boolean = bottomVisible
 
     private fun showBottomControls() {
-        updateDanmuSearchUiBtn()
+        if (inPreviewMode) return
+        bottomVisible = true
+        portraitTitleVisible = false
         hidePauseRoot()
-        mPlayTitle?.visibility = GONE
-        mBottomRoot?.visibility = VISIBLE
-        mTopRoot1?.visibility = VISIBLE
-        mTopRoot2?.visibility = VISIBLE
-        mPlayLoadNetSpeedRightTop?.visibility = VISIBLE
-        if (Hawk.get(HawkConfig.SCREEN_DISPLAY, GONE) == GONE) {
-            mPlayPauseTime?.visibility = VISIBLE
-        } else {
-            net_play_speed?.visibility = GONE
-        }
-        val isPortrait = !ScreenUtils.isTv(context) && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        backBtn?.visibility = if (ScreenUtils.isTv(context) || isPortrait) INVISIBLE else VISIBLE
         showLockView()
-        if (ScreenUtils.isTv(context)) {
-            updateTvControlFocusOrder()
-        }
-    }
-
-    private fun focusMenuTarget(target: View?) {
-        val visible = visiblePlayControls()
-        val focusTarget = if (target != null && target.visibility == VISIBLE && target.isFocusable) {
-            target
-        } else {
-            visible.firstOrNull()
-        }
-        mBottomRoot?.post {
-            if (!isBottomVisible()) return@post
-            if (focusTarget != null && focusTarget.visibility == VISIBLE && focusTarget.requestFocus()) {
-                return@post
-            }
-            mSeekBar?.requestFocus()
-        }
+        resetAutoHideTimer()
     }
 
     fun showBottom() {
-        mHandler.removeMessages(1002)
         mHandler.removeMessages(1003)
-        showBottomControls()
-        focusMenuTarget(mNextBtn)
+        mHandler.sendEmptyMessage(1002)
     }
 
     fun showUpBottom() {
-        mHandler.removeMessages(1002)
-        mHandler.removeMessages(1003)
-        showBottomControls()
-        focusMenuTarget(mPlayerTimeStartBtn)
+        showBottom()
     }
 
     fun hideBottom() {
@@ -1637,9 +713,7 @@ class VodController(context: Context) : BaseController(context) {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         myHandle?.removeCallbacks(myRunnable!!)
-        if (super.onKeyEvent(event)) {
-            return true
-        }
+        if (super.onKeyEvent(event)) return true
         val keyCode = event.keyCode
         val action = event.action
         if (action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && keyCode == KeyEvent.KEYCODE_MENU) {
@@ -1647,81 +721,74 @@ class VodController(context: Context) : BaseController(context) {
             hideBottom()
             return true
         }
-        if (isBottomVisible()) {
-            mHandler.removeMessages(1002)
-            mHandler.removeMessages(1003)
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
+        if (bottomVisible) {
+            resetAutoHideTimer()
             return super.dispatchKeyEvent(event)
         }
-        if (action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
-            && videoPlayState == VideoView.STATE_ERROR
-            && (keyCode == KeyEvent.KEYCODE_DPAD_UP
-                    || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
-                    || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
-                    || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-                    || keyCode == KeyEvent.KEYCODE_DPAD_CENTER
-                    || keyCode == KeyEvent.KEYCODE_ENTER
-                    || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
-                    || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        if (action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && videoPlayState == VideoView.STATE_ERROR &&
+            (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER ||
+                keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         ) {
             showBottom()
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
             return true
         }
         val isInPlayback = isInPlaybackState()
         if (action == KeyEvent.ACTION_DOWN) {
-            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
-                || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
-            ) {
-                if (isInPlayback) {
-                    val dir = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) 1 else -1
-                    tvSlideStart(dir)
-                    return true
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    if (isInPlayback) {
+                        val dir = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) 1 else -1
+                        tvSlideStart(dir)
+                        return true
+                    }
                 }
-            } else if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
-                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-            ) {
-                if (isInPlayback) {
-                    if (event.repeatCount == 0) togglePlay()
-                    return true
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                    if (isInPlayback) {
+                        if (event.repeatCount == 0) togglePlay()
+                        return true
+                    }
                 }
-            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) {
-                if (isInPlayback) {
-                    if (!mControlWrapper.isPlaying()) mControlWrapper.start()
-                    return true
+                KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                    if (isInPlayback) {
+                        if (!mControlWrapper.isPlaying()) mControlWrapper.start()
+                        return true
+                    }
                 }
-            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) {
-                if (isInPlayback) {
-                    if (mControlWrapper.isPlaying()) mControlWrapper.pause()
-                    return true
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    if (isInPlayback) {
+                        if (mControlWrapper.isPlaying()) mControlWrapper.pause()
+                        return true
+                    }
                 }
-            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT && event.repeatCount == 0) {
-                listener?.playNext(false)
-                return true
-            } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS && event.repeatCount == 0) {
-                listener?.playPre()
-                return true
-            } else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                if (!isBottomVisible()) {
-                    showBottom()
-                    myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-                    return true
+                KeyEvent.KEYCODE_MEDIA_NEXT -> if (event.repeatCount == 0) {
+                    listener?.playNext(false); return true
+                }
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (event.repeatCount == 0) {
+                    listener?.playPre(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (!bottomVisible) {
+                        showBottom()
+                        return true
+                    }
                 }
             }
         } else if (action == KeyEvent.ACTION_UP) {
-            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
-                || keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
+            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
             ) {
                 if (isInPlayback) {
                     tvSlideStop()
                     return true
                 }
-            } else if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
-                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            } else if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER ||
+                keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
             ) {
-                if (isInPlayback) {
-                    return true
-                }
+                if (isInPlayback) return true
             }
         }
         return super.dispatchKeyEvent(event)
@@ -1730,36 +797,33 @@ class VodController(context: Context) : BaseController(context) {
     private fun speedPlayStart() {
         fromLongPress = true
         try {
-            speed_old = (mPlayerConfig?.getDouble("sp") ?: 1.0).toFloat()
-            val speed = 3.0f
-            mPlayerConfig?.put("sp", speed.toDouble())
+            speedOld = (mPlayerConfig?.optDouble("sp", 1.0) ?: 1.0).toFloat()
+            mPlayerConfig?.put("sp", 3.0)
             updatePlayerCfgView()
             listener?.updatePlayerCfg()
-            mControlWrapper.setSpeed(speed)
-            findViewById<View>(R.id.play_speed_3_container)?.visibility = View.VISIBLE
+            mControlWrapper?.setSpeed(3.0f)
+            speed3xVisible = true
         } catch (f: JSONException) {
             f.printStackTrace()
         }
     }
 
     private fun speedPlayEnd() {
-        if (fromLongPress) {
-            fromLongPress = false
-            try {
-                val speed = speed_old
-                mPlayerConfig?.put("sp", speed.toDouble())
-                updatePlayerCfgView()
-                listener?.updatePlayerCfg()
-                mControlWrapper.setSpeed(speed)
-            } catch (f: JSONException) {
-                f.printStackTrace()
-            }
-            findViewById<View>(R.id.play_speed_3_container)?.visibility = View.GONE
+        if (!fromLongPress) return
+        fromLongPress = false
+        try {
+            mPlayerConfig?.put("sp", speedOld.toDouble())
+            updatePlayerCfgView()
+            listener?.updatePlayerCfg()
+            mControlWrapper?.setSpeed(speedOld)
+        } catch (f: JSONException) {
+            f.printStackTrace()
         }
+        speed3xVisible = false
     }
 
     override fun onLongPress(e: MotionEvent) {
-        if (videoPlayState != VideoView.STATE_PAUSED) {
+        if (!isLock && videoPlayState != VideoView.STATE_PAUSED) {
             speedPlayStart()
         }
     }
@@ -1768,92 +832,17 @@ class VodController(context: Context) : BaseController(context) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.action == MotionEvent.ACTION_UP) {
             speedPlayEnd()
+            if (isLock) {
+                showLockView()
+                return true
+            }
         }
+        if (isLock) return true
         return super.onTouchEvent(e)
     }
 
-    private fun setOnTvLongClickListener(view: View?, clickListener: View.OnLongClickListener) {
-        if (view == null) return
-        view.setOnLongClickListener(clickListener)
-        view.setOnKeyListener(object : View.OnKeyListener {
-            private var longPressTriggered = false
-            private val longPressRunnable = Runnable {
-                if (view.hasFocus() && view.isShown) {
-                    longPressTriggered = true
-                    view.performLongClick()
-                }
-            }
-
-            private fun isConfirmKey(keyCode: Int): Boolean {
-                return keyCode == KeyEvent.KEYCODE_DPAD_CENTER
-                        || keyCode == KeyEvent.KEYCODE_ENTER
-                        || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
-                        || keyCode == KeyEvent.KEYCODE_BUTTON_A
-            }
-
-            override fun onKey(v: View?, keyCode: Int, event: KeyEvent): Boolean {
-                if (!isConfirmKey(keyCode)) return false
-                if (event.action == KeyEvent.ACTION_DOWN) {
-                    if (event.repeatCount == 0) {
-                        longPressTriggered = false
-                        view.removeCallbacks(longPressRunnable)
-                        view.postDelayed(longPressRunnable, ViewConfiguration.getLongPressTimeout().toLong())
-                    }
-                    return true
-                }
-                if (event.action == KeyEvent.ACTION_UP) {
-                    view.removeCallbacks(longPressRunnable)
-                    if (!longPressTriggered) {
-                        view.performClick()
-                    }
-                    return true
-                }
-                return true
-            }
-        })
-    }
-
-    private fun setMinPlayTimeChange(typeEt: String, increase: Boolean): Boolean {
-        myHandle?.removeCallbacks(myRunnable!!)
-        myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-        try {
-            val currentValue = mPlayerConfig?.optInt(typeEt, 0) ?: 0
-            if (currentValue != 0) {
-                var newValue = if (increase) currentValue + 1 else currentValue - 1
-                if (newValue < 0) {
-                    newValue = 0
-                }
-                mPlayerConfig?.put(typeEt, newValue)
-                updatePlayerCfgView()
-                listener?.updatePlayerCfg()
-                return true
-            }
-        } catch (e: JSONException) {
-            e.printStackTrace()
-        }
-        return false
-    }
-
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (isBottomVisible()) {
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                if (mPlayerTimeStartBtn?.hasFocus() == true) {
-                    if (setMinPlayTimeChange("st", true)) {
-                        return true
-                    }
-                }
-                val focusedView = mPlayBtnGroup?.findFocus()
-                if (focusedView is TextView) {
-                    return true
-                }
-            }
-            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                if (mPlayerTimeStartBtn?.hasFocus() == true) {
-                    if (setMinPlayTimeChange("st", false)) return true
-                }
-            }
-            return super.onKeyDown(keyCode, event)
-        }
+        if (bottomVisible) return super.onKeyDown(keyCode, event)
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0) {
             isLongPressTriggered = false
             mLongPressRunnable = Runnable {
@@ -1868,19 +857,16 @@ class VodController(context: Context) : BaseController(context) {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            if (mLongPressRunnable != null) {
-                mmHandler.removeCallbacks(mLongPressRunnable!!)
+            mLongPressRunnable?.let {
+                mmHandler.removeCallbacks(it)
                 mLongPressRunnable = null
             }
             if (isLongPressTriggered) {
                 speedPlayEnd()
+            } else if (!bottomVisible) {
+                showUpBottom()
             } else {
-                if (!isBottomVisible()) {
-                    showUpBottom()
-                    myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-                } else {
-                    return super.onKeyUp(keyCode, event)
-                }
+                return super.onKeyUp(keyCode, event)
             }
             return true
         }
@@ -1888,34 +874,31 @@ class VodController(context: Context) : BaseController(context) {
     }
 
     override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-        myHandle?.removeCallbacks(myRunnable!!)
-        if (!isBottomVisible()) {
-            showBottom()
-            myHandle?.postDelayed(myRunnable!!, myHandleSeconds.toLong())
-        } else {
-            hideBottom()
+        if (isLock) {
+            showLockView()
+            return true
         }
+        myHandle?.removeCallbacks(myRunnable!!)
+        if (!bottomVisible) showBottom() else hideBottom()
         return true
     }
 
-    inner class LockRunnable : Runnable {
-        override fun run() {
-            mLockView?.visibility = INVISIBLE
-        }
-    }
-
     override fun onBackPressed(): Boolean {
-        if (isClickBackBtn) {
-            isClickBackBtn = false
-            if (isBottomVisible()) {
-                hideBottom()
-            }
-            return false
-        }
-        if (super.onBackPressed()) {
+        if (skipDialogKey != null) {
+            skipDialogKey = null
             return true
         }
-        if (isBottomVisible()) {
+        if (moreDialogVisible) {
+            moreDialogVisible = false
+            return true
+        }
+        if (isClickBackBtn) {
+            isClickBackBtn = false
+            if (bottomVisible) hideBottom()
+            return false
+        }
+        if (super.onBackPressed()) return true
+        if (bottomVisible) {
             hideBottom()
             return true
         }
@@ -1924,14 +907,15 @@ class VodController(context: Context) : BaseController(context) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        mHandler.removeCallbacks(myRunnable2)
+        mHandler.removeCallbacks(statusTickRunnable)
+        mHandler.removeCallbacks(lockRunnable)
+        mHandler.removeCallbacks(portraitEpisodeTitleRunnable)
     }
 
     fun getWebPlayUrlIfNeeded(webPlayUrl: String?): String? {
         if (webPlayUrl != null && !webPlayUrl.contains("127.0.0.1:9978") && webPlayUrl.contains(".m3u8")) {
             try {
                 val urlEncode = URLEncoder.encode(webPlayUrl, "UTF-8")
-                LOG.i("echo-BOM-------")
                 return ControlManager.get().getAddress(true) + "proxy?go=bom&url=" + urlEncode
             } catch (e: UnsupportedEncodingException) {
                 e.printStackTrace()
@@ -1940,25 +924,21 @@ class VodController(context: Context) : BaseController(context) {
         return webPlayUrl
     }
 
-    fun encodeUrl(url: String?): String? {
-        return try {
-            if (url == null) null else URLEncoder.encode(url, "UTF-8")
-        } catch (e: Exception) {
-            url
-        }
+    fun encodeUrl(url: String?): String? = try {
+        if (url == null) null else URLEncoder.encode(url, "UTF-8")
+    } catch (_: Exception) {
+        url
     }
 
     fun switchPlayer(): Boolean {
         try {
             val playerType = mPlayerConfig?.getInt("pl") ?: 0
-            val pType = if (playerType == 1) playerType + 1 else if (playerType == 2) playerType - 1 else playerType
+            val pType = if (playerType == 1) 2 else if (playerType == 2) 1 else playerType
             if (pType != playerType) {
-                LOG.i("echo-switchPlayer: $playerType -> $pType")
                 mPlayerConfig?.put("pl", pType)
                 updatePlayerCfgView()
                 listener?.updatePlayerCfg()
             } else {
-                LOG.i("echo-switchPlayer: skip unsupported playerType=$playerType")
                 return true
             }
         } catch (e: Exception) {
@@ -1976,11 +956,7 @@ class VodController(context: Context) : BaseController(context) {
         OkGo.getInstance().cancelTag("m3u8-1")
         OkGo.getInstance().cancelTag("m3u8-2")
         val okGoHeaders = HttpHeaders()
-        if (headers != null) {
-            for ((key, value) in headers) {
-                okGoHeaders.put(key, value)
-            }
-        }
+        headers?.forEach { (k, v) -> okGoHeaders.put(k, v) }
         OkGo.get<String>(url)
             .tag("m3u8-1")
             .headers(okGoHeaders)
@@ -1993,21 +969,17 @@ class VodController(context: Context) : BaseController(context) {
                     }
                     val forwardUrl = extractForwardUrl(url, content)
                     if (forwardUrl.isEmpty()) {
-                        LOG.i("echo-m3u81-to-play")
                         processM3u8Content(url, content, headers)
                     } else {
                         fetchAndProcessForwardUrl(forwardUrl, headers, okGoHeaders, url)
                     }
                 }
 
-                @Throws(Throwable::class)
-                override fun convertResponse(response: okhttp3.Response): String {
-                    return response.body()?.string() ?: ""
-                }
+                override fun convertResponse(response: okhttp3.Response): String =
+                    response.body()?.string() ?: ""
 
                 override fun onError(response: Response<String>) {
                     super.onError(response)
-                    LOG.e("echo-m3u8请求错误1: " + response.exception)
                     listener?.startPlayUrl(url, headers)
                 }
             })
@@ -2016,12 +988,11 @@ class VodController(context: Context) : BaseController(context) {
     private fun extractForwardUrl(baseUrl: String, content: String): String {
         val lines = content.split("\r?\n".toRegex(), limit = 50).toTypedArray()
         for (i in lines.indices) {
-            val line = lines[i].trim()
-            if (line.startsWith("#EXT-X-STREAM-INF")) {
+            if (lines[i].trim().startsWith("#EXT-X-STREAM-INF")) {
                 for (j in i + 1 until lines.size) {
                     val targetLine = lines[j].trim()
                     if (targetLine.isEmpty()) continue
-                    if (isValidM3u8Line(targetLine)) {
+                    if (!targetLine.startsWith("#") && (targetLine.endsWith(".m3u8") || targetLine.contains(".m3u8?"))) {
                         return resolveForwardUrl(baseUrl, targetLine)
                     }
                 }
@@ -2030,15 +1001,10 @@ class VodController(context: Context) : BaseController(context) {
         return ""
     }
 
-    private fun isValidM3u8Line(line: String): Boolean {
-        return !line.startsWith("#") && (line.endsWith(".m3u8") || line.contains(".m3u8?"))
-    }
-
     private fun processM3u8Content(url: String, content: String, headers: HashMap<String, String>?) {
-        val basePath = getBasePath(url)
+        val basePath = url.substring(0, url.lastIndexOf('/') + 1)
         RemoteServer.m3u8Content = M3u8.purify(basePath, content)
         if (RemoteServer.m3u8Content == null || M3u8.currentAdCount == 0) {
-            LOG.i("echo-m3u8内容解析：未检测到广告")
             listener?.startPlayUrl(url, headers)
         } else {
             val proxyUrl = ControlManager.get().getAddress(true) + "proxyM3u8"
@@ -2059,38 +1025,23 @@ class VodController(context: Context) : BaseController(context) {
             .headers(okGoHeaders)
             .execute(object : AbsCallback<String>() {
                 override fun onSuccess(response: Response<String>) {
-                    val content = response.body() ?: ""
-                    LOG.i("echo-m3u82-to-play")
-                    processM3u8Content(forwardUrl, content, headers)
+                    processM3u8Content(forwardUrl, response.body() ?: "", headers)
                 }
 
-                @Throws(Throwable::class)
-                override fun convertResponse(response: okhttp3.Response): String {
-                    return response.body()?.string() ?: ""
-                }
+                override fun convertResponse(response: okhttp3.Response): String =
+                    response.body()?.string() ?: ""
 
                 override fun onError(response: Response<String>) {
                     super.onError(response)
-                    LOG.e("echo-重定向 m3u8 请求错误: " + response.exception)
                     listener?.startPlayUrl(fallbackUrl, headers)
                 }
             })
     }
 
-    private fun getBasePath(url: String): String {
-        val ilast = url.lastIndexOf('/')
-        return url.substring(0, ilast + 1)
-    }
-
-    private fun resolveForwardUrl(baseUrl: String, line: String): String {
-        return try {
-            val base = URL(baseUrl)
-            val resolved = URL(base, line)
-            resolved.toString()
-        } catch (e: MalformedURLException) {
-            LOG.e("echo-resolveForwardUrl异常: " + e.message)
-            line
-        }
+    private fun resolveForwardUrl(baseUrl: String, line: String): String = try {
+        URL(URL(baseUrl), line).toString()
+    } catch (_: MalformedURLException) {
+        line
     }
 
     fun firstUrlByArray(url: String): String {
@@ -2104,7 +1055,7 @@ class VodController(context: Context) : BaseController(context) {
                     break
                 }
             }
-        } catch (ignored: JSONException) {
+        } catch (_: JSONException) {
         }
         return result
     }
@@ -2113,17 +1064,13 @@ class VodController(context: Context) : BaseController(context) {
         var clickSelector = sourceBean.clickSelector.trim()
         clickSelector = if (clickSelector.isEmpty()) VideoParseRuler.getHostScript(url) else clickSelector
         if (clickSelector.isNotEmpty()) {
-            val selector: String = if (clickSelector.contains(";") && !clickSelector.endsWith(";")) {
+            val js = if (clickSelector.contains(";") && !clickSelector.endsWith(";")) {
                 val parts = clickSelector.split(";".toRegex(), limit = 2).toTypedArray()
-                if (!url.contains(parts[0])) {
-                    return
-                }
+                if (!url.contains(parts[0])) return
                 parts[1].trim()
             } else {
                 clickSelector.trim()
             }
-            val js = selector
-            LOG.i("echo-javascript:$js")
             if (web_view != null) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
                     web_view.evaluateJavascript(js, null)
@@ -2141,87 +1088,581 @@ class VodController(context: Context) : BaseController(context) {
         App.getInstance().setDashData(null)
     }
 
-    private class CircleThumbDrawable(context: Context) : Drawable() {
-        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val normalSize: Int
-        private val activeSize: Int
-        private val strokeWidth: Float
-        private var active = false
+    @Composable
+    private fun VodOverlayCompose() {
+        val isTv = ScreenUtils.isTv(context)
+        val firstActionFocus = remember { FocusRequester() }
 
-        init {
-            normalSize = dp(context, 12f)
-            activeSize = dp(context, 16f)
-            strokeWidth = dp(context, 2f).toFloat()
-            fillPaint.style = Paint.Style.FILL
-            fillPaint.color = Color.WHITE
-            strokePaint.style = Paint.Style.STROKE
-            strokePaint.strokeWidth = strokeWidth
-            strokePaint.color = Color.parseColor("#FF4081")
+        LaunchedEffect(bottomVisible) {
+            if (bottomVisible && isTv) {
+                runCatching { firstActionFocus.requestFocus() }
+            }
         }
 
-        override fun draw(canvas: Canvas) {
-            val bounds = bounds
-            val cx = bounds.exactCenterX()
-            val cy = bounds.exactCenterY()
-            val size = if (active) activeSize else normalSize
-            val radius = Math.max(0f, size / 2f - strokeWidth / 2f)
-            canvas.drawCircle(cx, cy, radius, fillPaint)
-            canvas.drawCircle(cx, cy, radius, strokePaint)
-        }
-
-        override fun isStateful(): Boolean {
-            return true
-        }
-
-        override fun onStateChange(stateSet: IntArray): Boolean {
-            var newActive = false
-            if (stateSet != null) {
-                for (state in stateSet) {
-                    if (state == android.R.attr.state_pressed
-                        || state == android.R.attr.state_focused
-                        || state == android.R.attr.state_selected
-                    ) {
-                        newActive = true
-                        break
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Top bar (when bottom menu, portrait swipe title, or pause is active)
+            if (!inPreviewMode && (bottomVisible || portraitTitleVisible || pauseVisible)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(ComposeColor(0xCC000000), ComposeColor.Transparent)
+                            )
+                        )
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (!isTv && bottomVisible) {
+                        FBoxFocusableSurface(
+                            onClick = {
+                                if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+                                    setLandscapePortrait()
+                                    hideBottom()
+                                } else {
+                                    isClickBackBtn = true
+                                    @Suppress("DEPRECATION")
+                                    mActivity?.onBackPressed()
+                                }
+                            },
+                            modifier = Modifier.size(36.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("←", color = ComposeColor.White, fontSize = 16.sp)
+                        }
+                    }
+                    Text(
+                        text = playTitle,
+                        color = ComposeColor.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (videoSizeText.isNotEmpty()) {
+                        Text(videoSizeText, color = FBoxColors.Accent, fontSize = 12.sp)
+                    }
+                    if (netSpeedBpsText.isNotEmpty()) {
+                        Text(netSpeedBpsText, color = FBoxColors.TextSecondary, fontSize = 12.sp)
+                    }
+                    if (sysTimeText.isNotEmpty()) {
+                        Text(sysTimeText, color = ComposeColor.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            } else if (!inPreviewMode && screenDisplayAlways) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(14.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ComposeColor(0x88000000))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (netSpeedBpsText.isNotEmpty()) {
+                        Text(netSpeedBpsText, color = ComposeColor.White, fontSize = 11.sp)
+                    }
+                    if (sysTimeText.isNotEmpty()) {
+                        Text(sysTimeText, color = ComposeColor.White, fontSize = 11.sp)
                     }
                 }
             }
-            if (active == newActive) {
-                return false
+
+            // Center indicators
+            if (loadingVisible) {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(color = FBoxColors.BorderFocused)
+                    if (netSpeedText.isNotEmpty()) {
+                        Text(netSpeedText, color = ComposeColor.White, fontSize = 12.sp)
+                    }
+                }
             }
-            active = newActive
-            invalidateSelf()
-            return true
-        }
 
-        override fun setAlpha(alpha: Int) {
-            fillPaint.alpha = alpha
-            strokePaint.alpha = alpha
-            invalidateSelf()
-        }
+            if (!inPreviewMode && pauseVisible && !bottomVisible) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ComposeColor(0xB3000000))
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("已暂停", color = ComposeColor.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    if (pauseTimeText.isNotEmpty()) {
+                        Text(pauseTimeText, color = FBoxColors.TextSecondary, fontSize = 13.sp)
+                    }
+                }
+            }
 
-        override fun setColorFilter(colorFilter: ColorFilter?) {
-            fillPaint.colorFilter = colorFilter
-            strokePaint.colorFilter = colorFilter
-            invalidateSelf()
-        }
+            if (speed3xVisible) {
+                Text(
+                    text = "3.0x 倍速播放中",
+                    color = ComposeColor.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 54.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ComposeColor(0xB3000000))
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
 
-        override fun getOpacity(): Int {
-            return PixelFormat.TRANSLUCENT
-        }
+            if (seekProgressVisible && seekProgressText.isNotEmpty()) {
+                Text(
+                    text = seekProgressText,
+                    color = ComposeColor.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ComposeColor(0xB3000000))
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                )
+            }
 
-        override fun getIntrinsicWidth(): Int {
-            return activeSize
-        }
+            if (slideInfoVisible && slideInfoText.isNotEmpty()) {
+                Text(
+                    text = slideInfoText,
+                    color = ComposeColor.White,
+                    fontSize = 16.sp,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ComposeColor(0xB3000000))
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                )
+            }
 
-        override fun getIntrinsicHeight(): Int {
-            return activeSize
-        }
+            if (lockVisible && !isTv && !inPreviewMode) {
+                FBoxFocusableSurface(
+                    onClick = {
+                        isLock = !isLock
+                        if (isLock) hideBottom()
+                        showLockView()
+                    },
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 18.dp)
+                        .size(44.dp),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Text(if (isLock) "🔒" else "🔓", fontSize = 18.sp)
+                }
+            }
 
-        companion object {
-            private fun dp(context: Context, value: Float): Int {
-                return (value * context.resources.displayMetrics.density + 0.5f).toInt()
+            // Unified Bottom Control Panel (TV + Mobile)
+            if (bottomVisible && !inPreviewMode) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(ComposeColor.Transparent, ComposeColor(0xE60D1118))
+                            )
+                        )
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Optional Parse line selector
+                    if (showParse && parseList.isNotEmpty()) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(parseList, key = { it.getName() ?: it.getUrl() ?: "" }) { pb ->
+                                val selected = pb.getName() == activeParseName
+                                FBoxFocusableSurface(
+                                    onClick = {
+                                        ApiConfig.get().setDefaultParse(pb)
+                                        activeParseName = pb.getName() ?: ""
+                                        listener?.changeParse(pb)
+                                        hideBottom()
+                                    },
+                                    selected = selected,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = pb.getName() ?: "解析",
+                                        color = if (selected) ComposeColor(0xFF02F8E1) else FBoxColors.TextPrimary,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Progress bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(currTimeText, color = ComposeColor.White, fontSize = 12.sp)
+                        Slider(
+                            value = sliderProgress,
+                            onValueChange = { v ->
+                                mIsDragging = true
+                                sliderProgress = v
+                                if (durationMs > 0) {
+                                    currTimeText = stringForTime((durationMs * v).toInt())
+                                }
+                                resetAutoHideTimer()
+                            },
+                            onValueChangeFinished = {
+                                mIsDragging = false
+                                if (durationMs > 0) {
+                                    mControlWrapper?.seekTo((durationMs * sliderProgress).toLong())
+                                }
+                                resetAutoHideTimer()
+                            },
+                            colors = SliderDefaults.colors(
+                                thumbColor = FBoxColors.BorderFocused,
+                                activeTrackColor = FBoxColors.BorderFocused,
+                                inactiveTrackColor = ComposeColor(0x44FFFFFF)
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(totalTimeText, color = FBoxColors.TextSecondary, fontSize = 12.sp)
+                    }
+
+                    // Unified action chips
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp)
+                    ) {
+                        item(key = "pre") {
+                            ControlChip("上集", modifier = Modifier.focusRequester(firstActionFocus)) {
+                                listener?.playPre()
+                                hideBottom()
+                            }
+                        }
+                        item(key = "next") {
+                            ControlChip("下集") {
+                                listener?.playNext(false)
+                                hideBottom()
+                            }
+                        }
+                        item(key = "episode") {
+                            ControlChip("选集") {
+                                hideBottom()
+                                listener?.showEpisodeDialog()
+                            }
+                        }
+                        item(key = "speed") {
+                            ControlChip("倍速 $speedLabel") {
+                                resetAutoHideTimer()
+                                showSpeedDialog()
+                            }
+                        }
+                        item(key = "danmu") {
+                            ControlChip(
+                                label = if (danmuEnabled) "弹幕 开" else "弹幕 关",
+                                selected = danmuEnabled,
+                                onLongClick = {
+                                    hideBottom()
+                                    listener?.showDanmuSetting()
+                                }
+                            ) {
+                                danmuEnabled = listener?.toggleDanmu() ?: !danmuEnabled
+                                resetAutoHideTimer()
+                            }
+                        }
+                        item(key = "cast") {
+                            ControlChip("投屏") {
+                                hideBottom()
+                                listener?.clickCast()
+                            }
+                        }
+                        item(key = "search_danmu") {
+                            ControlChip(
+                                label = "搜弹幕",
+                                onLongClick = {
+                                    hideBottom()
+                                    listener?.searchDanmuUi(true)
+                                }
+                            ) {
+                                hideBottom()
+                                listener?.searchDanmuUi(false)
+                            }
+                        }
+                        item(key = "skip_start") {
+                            ControlChip(skipStartLabel) {
+                                showSkipTimeDialog("st", "设置片头跳过时间")
+                            }
+                        }
+                        item(key = "skip_end") {
+                            ControlChip(skipEndLabel) {
+                                showSkipTimeDialog("et", "设置片尾跳过时间")
+                            }
+                        }
+                        item(key = "more") {
+                            ControlChip("更多") {
+                                myHandle?.removeCallbacks(myRunnable!!)
+                                moreDialogVisible = true
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3x3 More Playback Settings Modal
+            if (moreDialogVisible) {
+                MoreSettingsDialog(
+                    isTv = isTv,
+                    onDismiss = {
+                        moreDialogVisible = false
+                        resetAutoHideTimer()
+                    }
+                )
+            }
+
+            // Skip time Modal
+            val activeSkipKey = skipDialogKey
+            if (activeSkipKey != null) {
+                SkipTimeDialog(
+                    title = skipDialogTitle,
+                    seconds = skipDialogSeconds,
+                    onAdjust = { delta -> skipDialogSeconds = (skipDialogSeconds + delta).coerceAtLeast(0) },
+                    onUseCurrent = {
+                        val curSec = if (activeSkipKey == "st") {
+                            (positionMs / 1000L).toInt()
+                        } else {
+                            ((durationMs - positionMs).coerceAtLeast(0L) / 1000L).toInt()
+                        }
+                        skipDialogSeconds = curSec.coerceAtLeast(0)
+                    },
+                    onClear = { skipDialogSeconds = 0 },
+                    onConfirm = { saveSkipTime(activeSkipKey, skipDialogSeconds) },
+                    onDismiss = {
+                        skipDialogKey = null
+                        resetAutoHideTimer()
+                    }
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun ControlChip(
+        label: String,
+        modifier: Modifier = Modifier,
+        selected: Boolean = false,
+        onLongClick: (() -> Unit)? = null,
+        onClick: () -> Unit
+    ) {
+        FBoxFocusableSurface(
+            onClick = onClick,
+            onLongClick = onLongClick,
+            selected = selected,
+            modifier = modifier.height(36.dp),
+            shape = RoundedCornerShape(8.dp)
+        ) {
+            Text(
+                text = label,
+                color = if (selected) ComposeColor(0xFF02F8E1) else FBoxColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
+    }
+
+    @Composable
+    private fun MoreSettingsDialog(isTv: Boolean, onDismiss: () -> Unit) {
+        val tiles: List<Pair<String, () -> Unit>> = listOf(
+            "重试" to { onDismiss(); hideBottom(); listener?.errReplay(); Unit },
+            "刷新" to { onDismiss(); hideBottom(); listener?.replay(false); Unit },
+            "画面 $scaleLabel" to { onDismiss(); showScaleDialog() },
+            "内核 $playerLabel" to { onDismiss(); showPlayerTypeDialog() },
+            "解码 $codecLabel" to { onDismiss(); cycleIjkCodec() },
+            "字幕" to { onDismiss(); hideBottom(); listener?.selectSubtitle(); Unit },
+            "音轨" to { onDismiss(); hideBottom(); listener?.selectAudioTrack(); Unit },
+            "画质" to { onDismiss(); hideBottom(); listener?.selectVideoTrack(); Unit },
+            if (isTv) {
+                (if (screenDisplayAlways) "常显 开" else "常显 关") to {
+                    screenDisplayAlways = !screenDisplayAlways
+                    Hawk.put(HawkConfig.SCREEN_DISPLAY, if (screenDisplayAlways) VISIBLE else GONE)
+                    Unit
+                }
+            } else {
+                orientationLabel to { onDismiss(); setLandscapePortrait() }
+            }
+        )
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 320.dp, max = 480.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FBoxColors.Card)
+                    .border(1.dp, FBoxColors.Border, RoundedCornerShape(14.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "播放设置",
+                    color = FBoxColors.TextPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                tiles.chunked(3).forEach { rowTiles ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowTiles.forEach { (label, action) ->
+                            FBoxFocusableSurface(
+                                onClick = action,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = FBoxColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+                if (hasSkipTime) {
+                    FBoxFocusableSurface(
+                        onClick = {
+                            try {
+                                mPlayerConfig?.put("st", 0)
+                                mPlayerConfig?.put("et", 0)
+                                updatePlayerCfgView()
+                                listener?.updatePlayerCfg()
+                            } catch (_: JSONException) {
+                            }
+                            onDismiss()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("重置片头片尾", color = FBoxColors.Danger, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SkipTimeDialog(
+        title: String,
+        seconds: Int,
+        onAdjust: (Int) -> Unit,
+        onUseCurrent: () -> Unit,
+        onClear: () -> Unit,
+        onConfirm: () -> Unit,
+        onDismiss: () -> Unit
+    ) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 320.dp, max = 440.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FBoxColors.Card)
+                    .border(1.dp, FBoxColors.Border, RoundedCornerShape(14.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(title, color = FBoxColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "当前设置：${stringForTime(seconds * 1000)} (${seconds}秒)",
+                    color = FBoxColors.Accent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(-15 to "-15s", -5 to "-5s", 5 to "+5s", 15 to "+15s").forEach { (delta, lbl) ->
+                        FBoxFocusableSurface(
+                            onClick = { onAdjust(delta) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(lbl, color = FBoxColors.TextPrimary, fontSize = 13.sp)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FBoxFocusableSurface(
+                        onClick = onUseCurrent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("使用当前进度", color = FBoxColors.TextPrimary, fontSize = 13.sp)
+                    }
+                    FBoxFocusableSurface(
+                        onClick = onClear,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("归零", color = FBoxColors.Danger, fontSize = 13.sp)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FBoxFocusableSurface(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("取消", color = FBoxColors.TextSecondary, fontSize = 14.sp)
+                    }
+                    FBoxFocusableSurface(
+                        onClick = onConfirm,
+                        selected = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("确定", color = FBoxColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
     }

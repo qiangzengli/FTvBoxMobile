@@ -165,9 +165,6 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
             }
         }
         init()
-        if (compose == null && !isTvMode()) {
-            com.fbox.mobile.MobileActions.installScreen(contentView)
-        }
     }
 
     open fun onStart() {

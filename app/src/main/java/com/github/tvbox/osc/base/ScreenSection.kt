@@ -64,7 +64,7 @@ abstract class ScreenSection : LifecycleOwner, ViewModelStoreOwner, ActivityResu
         legacyLauncher = requireActivity().registerLegacyResult(sectionKey) { request, code, data ->
             if (!destroyed) onActivityResult(request, code, data)
         }
-        rootView = LayoutInflater.from(context).inflate(getLayoutResID(), container, false)
+        rootView = buildView(context) ?: LayoutInflater.from(context).inflate(getLayoutResID(), container, false)
         registry.currentState = Lifecycle.State.CREATED
         registrations.forEach { it() }
         val savedState = requireActivity().sectionState(sectionKey)
@@ -76,6 +76,7 @@ abstract class ScreenSection : LifecycleOwner, ViewModelStoreOwner, ActivityResu
         return rootView!!
     }
 
+    protected open fun buildView(context: Context): View? = null
     open fun onViewCreated(view: View, savedInstanceState: Bundle?) {}
     open fun onSaveInstanceState(outState: Bundle) {
         val hierarchy = android.util.SparseArray<android.os.Parcelable>()

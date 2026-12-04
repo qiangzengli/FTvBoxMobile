@@ -192,8 +192,52 @@ open class PlaybackSection : ScreenSection() {
     private var loadFoundVideoUrlsHeader = HashMap<String, HashMap<String, String>>()
     private val loadFoundCount = AtomicInteger(0)
 
-    override fun getLayoutResID(): Int {
-        return R.layout.activity_play
+    override fun getLayoutResID(): Int = 0
+
+    override fun buildView(context: Context): View {
+        val density = context.resources.displayMetrics.density
+        val match = ViewGroup.LayoutParams.MATCH_PARENT
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        val root = android.widget.FrameLayout(context).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            layoutParams = ViewGroup.LayoutParams(match, match)
+        }
+        val video = MyVideoView(context).apply {
+            id = R.id.mVideoView
+        }
+        val danmu = DanmakuView(context).apply {
+            id = R.id.danmaku
+        }
+        val loading = ProgressBar(context).apply {
+            id = R.id.play_loading
+            visibility = View.GONE
+        }
+        val tip = TextView(context).apply {
+            id = R.id.play_load_tip
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 14f
+            gravity = android.view.Gravity.CENTER
+            setPadding((14 * density).toInt(), (8 * density).toInt(), (14 * density).toInt(), (8 * density).toInt())
+            setBackgroundColor(0x99000000.toInt())
+            visibility = View.GONE
+        }
+        val err = TextView(context).apply {
+            id = R.id.play_load_error
+            setTextColor(0xFFFF6B6B.toInt())
+            textSize = 14f
+            gravity = android.view.Gravity.CENTER
+            setPadding((16 * density).toInt(), (10 * density).toInt(), (16 * density).toInt(), (10 * density).toInt())
+            setBackgroundColor(0xB3000000.toInt())
+            visibility = View.GONE
+        }
+        root.addView(video, android.widget.FrameLayout.LayoutParams(match, match))
+        root.addView(danmu, android.widget.FrameLayout.LayoutParams(match, match))
+        root.addView(loading, android.widget.FrameLayout.LayoutParams(wrap, wrap, android.view.Gravity.CENTER))
+        root.addView(tip, android.widget.FrameLayout.LayoutParams(wrap, wrap, android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = (36 * density).toInt()
+        })
+        root.addView(err, android.widget.FrameLayout.LayoutParams(wrap, wrap, android.view.Gravity.CENTER))
+        return root
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -1370,7 +1414,7 @@ open class PlaybackSection : ScreenSection() {
             requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
         ) {
             act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            mController?.mLandscapePortraitBtn?.text = "竖屏"
+            mController?.initLandscapePortraitBtnInfo()
         }
         return mController?.onBackPressed() ?: false
     }
