@@ -1,202 +1,409 @@
 package com.github.tvbox.osc.ui.compose
 
-import android.content.Context
-import android.view.View
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.TextView
-import androidx.appcompat.widget.AppCompatTextView
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ClearAll
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import com.github.tvbox.osc.R
-import com.owen.tvrecyclerview.widget.TvRecyclerView
+
+data class LibraryVodCardItem(
+    val key: String,
+    val title: String,
+    val pic: String?,
+    val sourceName: String,
+    val note: String? = null
+)
 
 @Composable
-fun CollectScreen(
-    title: String = "收藏夹",
-    delTipVisible: Boolean = false,
-    delTipText: String = "点击条目删除，完成后再次点管理",
-    showTopBar: Boolean = false,
-    onDeleteClick: () -> Unit = {},
-    onClearClick: () -> Unit = {},
-    recyclerView: TvRecyclerView? = null
+fun VodLibraryScreen(
+    title: String,
+    emptyMessage: String,
+    items: List<LibraryVodCardItem>,
+    isGrid: Boolean,
+    isTv: Boolean,
+    delMode: Boolean,
+    showClearConfirm: Boolean,
+    clearConfirmMessage: String,
+    onToggleDelMode: () -> Unit,
+    onRequestClearAll: () -> Unit,
+    onConfirmClearAll: () -> Unit,
+    onDismissClearConfirm: () -> Unit,
+    onItemClick: (Int) -> Unit,
+    onItemLongClick: (Int) -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(0xFFAEC6FF),
-            background = Color(0xFF10131A),
-            surface = Color(0xFF171C26),
-        )
-    ) {
+    val firstCardFocus = remember { FocusRequester() }
+    val clearBtnFocus = remember { FocusRequester() }
+
+    LaunchedEffect(isTv, items.isEmpty()) {
+        if (isTv) {
+            runCatching {
+                if (items.isNotEmpty()) firstCardFocus.requestFocus() else clearBtnFocus.requestFocus()
+            }
+        }
+    }
+
+    FBoxTheme {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF10131A))
+                .background(FBoxColors.Bg)
+                .padding(horizontal = if (isTv) 28.dp else 14.dp, vertical = 14.dp)
         ) {
-            if (showTopBar) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    color = FBoxColors.TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (delMode) {
+                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = title,
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
+                        text = "点击删除，按返回退出",
+                        color = FBoxColors.Danger,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (delTipVisible) {
-                        Text(
-                            text = delTipText,
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(end = 8.dp)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF1A2232))
-                            .clickable { onDeleteClick() }
-                            .padding(6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.icon_delete),
-                            contentDescription = "Delete"
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF1A2232))
-                            .clickable { onClearClick() }
-                            .padding(6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.icon_clear),
-                            contentDescription = "Clear"
-                        )
-                    }
                 }
-            } else if (delTipVisible) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
+                Spacer(modifier = Modifier.weight(1f))
+                FBoxFocusableSurface(
+                    onClick = onToggleDelMode,
+                    selected = delMode,
+                    modifier = Modifier.size(44.dp)
                 ) {
-                    Text(
-                        text = delTipText,
-                        color = Color(0xFFAEC6FF),
-                        fontSize = 13.sp
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = "删除模式",
+                        tint = if (delMode) FBoxColors.Danger else FBoxColors.TextPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                FBoxFocusableSurface(
+                    onClick = onRequestClearAll,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .focusRequester(clearBtnFocus)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ClearAll,
+                        contentDescription = "清空全部",
+                        tint = FBoxColors.TextPrimary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
 
-            if (recyclerView != null) {
-                AndroidView(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    factory = {
-                        (recyclerView.parent as? android.view.ViewGroup)?.removeView(recyclerView)
-                        recyclerView
-                    }
-                )
-            } else {
-                AndroidView(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    factory = { ctx ->
-                        TvRecyclerView(ctx).apply {
-                            id = R.id.mGridView
-                            clipChildren = true
-                            clipToPadding = false
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                if (items.isEmpty()) {
+                    Text(
+                        text = emptyMessage,
+                        color = FBoxColors.TextSecondary,
+                        fontSize = 15.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                } else if (isGrid) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(5),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        itemsIndexed(items = items, key = { _, item -> item.key }) { index, item ->
+                            val focusMod = if (index == 0) Modifier.focusRequester(firstCardFocus) else Modifier
+                            VodGridCard(
+                                item = item,
+                                delMode = delMode,
+                                modifier = focusMod,
+                                onClick = { onItemClick(index) },
+                                onLongClick = { onItemLongClick(index) }
+                            )
                         }
                     }
-                )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        itemsIndexed(items = items, key = { _, item -> item.key }) { index, item ->
+                            VodMobileRowCard(
+                                item = item,
+                                delMode = delMode,
+                                onClick = { onItemClick(index) },
+                                onLongClick = { onItemLongClick(index) }
+                            )
+                        }
+                    }
+                }
             }
         }
-    }
-}
 
-class CollectLayoutBridge(context: Context) : FrameLayout(context) {
-    val tvDelete: ImageView = ImageView(context).apply {
-        id = R.id.tvDelete
-        visibility = View.GONE
-    }
-    val tvClear: ImageView = ImageView(context).apply {
-        id = R.id.tvClear
-        visibility = View.GONE
-    }
-    var delTipState by mutableStateOf(false)
-    val tvDelTip: TextView = object : AppCompatTextView(context) {
-        override fun setVisibility(visibility: Int) {
-            super.setVisibility(visibility)
-            delTipState = (visibility == View.VISIBLE)
-        }
-    }.apply {
-        id = R.id.tvDelTip
-        visibility = View.GONE
-        text = "点击条目删除，完成后再次点管理"
-    }
-    val mGridView: TvRecyclerView = TvRecyclerView(context).apply {
-        id = R.id.mGridView
-        clipChildren = true
-        clipToPadding = false
-    }
-
-    private val composeView: ComposeView = ComposeView(context)
-
-    init {
-        addView(composeView, LayoutParams(-1, -1))
-        addView(tvDelete, LayoutParams(0, 0))
-        addView(tvClear, LayoutParams(0, 0))
-        addView(tvDelTip, LayoutParams(0, 0))
-        composeView.setContent {
-            CollectScreen(
-                title = "收藏夹",
-                delTipVisible = delTipState,
-                delTipText = tvDelTip.text.toString(),
-                showTopBar = false,
-                onDeleteClick = { tvDelete.performClick() },
-                onClearClick = { tvClear.performClick() },
-                recyclerView = mGridView
+        if (showClearConfirm) {
+            FBoxConfirmDialog(
+                title = "清空记录",
+                message = clearConfirmMessage,
+                confirmText = "清空",
+                cancelText = "取消",
+                onConfirm = onConfirmClearAll,
+                onDismiss = onDismissClearConfirm
             )
         }
     }
 }
 
-@Preview
+@Composable
+private fun VodGridCard(
+    item: LibraryVodCardItem,
+    delMode: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    FBoxFocusableSurface(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        shape = RoundedCornerShape(10.dp),
+        normalBg = FBoxColors.Card,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.75f)
+            ) {
+                FBoxPosterImage(
+                    url = item.pic,
+                    title = item.title,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (item.sourceName.isNotEmpty()) {
+                    Text(
+                        text = item.sourceName,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(FBoxColors.BadgeBg)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                if (!item.note.isNullOrEmpty()) {
+                    Text(
+                        text = item.note,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(FBoxColors.BadgeBg)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                if (delMode) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0x88000000)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "删除",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(FBoxColors.Danger)
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+            Text(
+                text = item.title,
+                color = FBoxColors.TextPrimary,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun VodMobileRowCard(
+    item: LibraryVodCardItem,
+    delMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    FBoxFocusableSurface(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        shape = RoundedCornerShape(10.dp),
+        normalBg = FBoxColors.Card,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(92.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FBoxPosterImage(
+                url = item.pic,
+                title = item.title,
+                modifier = Modifier
+                    .width(58.dp)
+                    .height(76.dp)
+                    .clip(RoundedCornerShape(6.dp))
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    color = FBoxColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (item.sourceName.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = item.sourceName,
+                        color = FBoxColors.TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!item.note.isNullOrEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = item.note,
+                        color = FBoxColors.Accent,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (delMode) {
+                Text(
+                    text = "删除",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(FBoxColors.Danger)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CollectScreen(
+    items: List<LibraryVodCardItem> = emptyList(),
+    isGrid: Boolean = true,
+    isTv: Boolean = false,
+    delMode: Boolean = false,
+    showClearConfirm: Boolean = false,
+    onToggleDelMode: () -> Unit = {},
+    onRequestClearAll: () -> Unit = {},
+    onConfirmClearAll: () -> Unit = {},
+    onDismissClearConfirm: () -> Unit = {},
+    onItemClick: (Int) -> Unit = {},
+    onItemLongClick: (Int) -> Unit = {}
+) {
+    VodLibraryScreen(
+        title = "收藏夹",
+        emptyMessage = "暂无收藏，在影片详情页点击加入收藏",
+        items = items,
+        isGrid = isGrid,
+        isTv = isTv,
+        delMode = delMode,
+        showClearConfirm = showClearConfirm,
+        clearConfirmMessage = "清空全部收藏？此操作无法撤销。",
+        onToggleDelMode = onToggleDelMode,
+        onRequestClearAll = onRequestClearAll,
+        onConfirmClearAll = onConfirmClearAll,
+        onDismissClearConfirm = onDismissClearConfirm,
+        onItemClick = onItemClick,
+        onItemLongClick = onItemLongClick
+    )
+}
+
+@Preview(showBackground = true, widthDp = 960, heightDp = 540)
 @Composable
 fun CollectScreenPreview() {
-    CollectScreen(showTopBar = true, delTipVisible = true)
+    CollectScreen(
+        items = listOf(
+            LibraryVodCardItem("1", "兰香如故", null, "金牌 | 秒播"),
+            LibraryVodCardItem("2", "后会友期", null, "雪梨 | 4K")
+        ),
+        isTv = true
+    )
 }

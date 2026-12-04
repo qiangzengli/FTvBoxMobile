@@ -144,8 +144,6 @@ object MobileActions {
             bind(root, R.id.tvClear, R.drawable.ic_sheet_close, "清空输入")
             bind(root, R.id.tvSearchCheckboxBtn, R.drawable.icon_filter, "选择搜索数据源")
         }
-        bind(root, R.id.pushLocal, R.drawable.ic_action_paste, "粘贴链接")
-        bind(root, R.id.mobilePlayLink, R.drawable.ic_action_play, "播放链接")
     }
 
     fun installDialog(root: View, layout: String) {
@@ -159,10 +157,6 @@ object MobileActions {
                 bind(root, R.id.apiHistory, R.drawable.icon_history, "直播配置历史")
                 bind(root, R.id.mobileCancelApi, R.drawable.ic_sheet_close, "取消")
                 bind(root, R.id.inputConfirm, R.drawable.ic_action_save, "保存并更新")
-            }
-            "dialog_confirm" -> {
-                bind(root, R.id.btnCancel, R.drawable.ic_sheet_close, "取消")
-                bind(root, R.id.btnConfirm, R.drawable.icon_delete, "清空")
             }
             "dialog_search_danmu", "dialog_search_subtitle", "dialog_search_remotetv" ->
                 bind(root, R.id.inputSubmit, R.drawable.icon_search, "搜索")

@@ -23,9 +23,15 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.Density
 import androidx.core.content.PermissionChecker
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -129,20 +135,42 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
         registry.currentState = Lifecycle.State.CREATED
     }
 
+    protected open fun composeContent(): (@Composable () -> Unit)? = null
+
     open fun onCreate(savedInstanceState: Bundle?) {
-        val layout = getLayoutResID()
-        // LoadSir and synchronous view controllers need a real parent before init().
-        contentView = FrameLayout(this).apply {
-            if (layout != 0) addView(
-                LayoutInflater.from(this@ScreenController).inflate(layout, this, false),
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            )
+        val compose = composeContent()
+        contentView = if (compose != null) {
+            ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+                setContent {
+                    val density = LocalDensity.current
+                    val effectiveDensity = if (isTvMode()) {
+                        Density(density.density, maxOf(density.fontScale, ScreenUtils.TV_FONT_SCALE))
+                    } else {
+                        density
+                    }
+                    CompositionLocalProvider(LocalDensity provides effectiveDensity) {
+                        compose()
+                    }
+                }
+            }
+        } else {
+            val layout = getLayoutResID()
+            // LoadSir and synchronous view controllers need a real parent before init().
+            FrameLayout(this).apply {
+                if (layout != 0) addView(
+                    LayoutInflater.from(this@ScreenController).inflate(layout, this, false),
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                )
+            }
         }
         init()
-        if (!isTvMode()) {
+        if (compose == null && !isTvMode()) {
             com.fbox.mobile.MobileActions.installScreen(contentView)
         }
-        contentView.findViewById<View>(R.id.mobileSearchBack)?.setOnClickListener { onBackPressed() }
+        if (compose == null) {
+            contentView.findViewById<View>(R.id.mobileSearchBack)?.setOnClickListener { onBackPressed() }
+        }
     }
 
     open fun onStart() {

@@ -4,23 +4,20 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
-import android.view.View
 import android.webkit.MimeTypeMap
-import android.widget.TextView
 import android.widget.Toast
-import com.chad.library.adapter.base.BaseQuickAdapter
-import com.github.tvbox.osc.R
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.github.tvbox.osc.base.ScreenController
-import com.github.tvbox.osc.ui.adapter.LocalFileAdapter
+import com.github.tvbox.osc.ui.compose.LocalFileEntry
+import com.github.tvbox.osc.ui.compose.LocalFileScreen as ComposeLocalFileScreen
 import com.github.tvbox.osc.util.ScreenUtils
 import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.Permission
 import com.hjq.permissions.XXPermissions
-import com.owen.tvrecyclerview.widget.TvRecyclerView
-import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
-import me.jessyan.autosize.utils.AutoSizeUtils
 import java.io.File
-import java.util.ArrayList
 import java.util.Locale
 
 class LocalFileScreen : ScreenController() {
@@ -30,35 +27,30 @@ class LocalFileScreen : ScreenController() {
         const val EXTRA_VIDEO = "video"
     }
 
-    private var fileList: TvRecyclerView? = null
-    private var tvTitle: TextView? = null
-    private var tvPath: TextView? = null
-    private var tvEmpty: TextView? = null
-    private var adapter: LocalFileAdapter? = null
     private var currentDir: File? = null
     private var rootDir: File? = null
     private var selectingVideo = false
 
-    override fun getLayoutResID(): Int {
-        return R.layout.activity_local_file
+    private var titleText by mutableStateOf("选择点播配置文件")
+    private var pathText by mutableStateOf("")
+    private var fileEntries by mutableStateOf<List<LocalFileEntry>>(emptyList())
+
+    override fun getLayoutResID(): Int = 0
+
+    override fun composeContent(): (@Composable () -> Unit) = {
+        ComposeLocalFileScreen(
+            title = titleText,
+            path = pathText,
+            entries = fileEntries,
+            isTv = ScreenUtils.isTv(this),
+            onItemClick = ::open
+        )
     }
 
     override fun init() {
-        tvTitle = findViewById(R.id.tvTitle)
-        tvPath = findViewById(R.id.tvPath)
-        tvEmpty = findViewById(R.id.tvEmpty)
-        fileList = findViewById(R.id.fileList)
-        adapter = LocalFileAdapter()
-        fileList?.adapter = adapter
-        fileList?.layoutManager = V7LinearLayoutManager(this, 1, false)
-        fileList?.setSpacingWithMargins(0, AutoSizeUtils.mm2px(this, 8f))
-        adapter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { adapter, _, position ->
-            val item = adapter.getItem(position) as? File
-            if (item != null) open(item)
-        }
         initRoot()
         selectingVideo = intent.getBooleanExtra(EXTRA_VIDEO, false)
-        tvTitle?.text = when {
+        titleText = when {
             selectingVideo -> "选择本地视频"
             intent.getBooleanExtra(EXTRA_LIVE, false) -> "选择直播配置文件"
             else -> "选择点播配置文件"
@@ -79,10 +71,11 @@ class LocalFileScreen : ScreenController() {
             return
         }
         currentDir = dir
-        tvPath?.text = dir.absolutePath
+        pathText = dir.absolutePath
         val files = ArrayList<File>()
-        if (!isStorageRoot(dir) && dir.parentFile != null) {
-            files.add(dir.parentFile!!)
+        val parent = if (!isStorageRoot(dir)) dir.parentFile else null
+        if (parent != null) {
+            files.add(parent)
         }
         val children = dir.listFiles()
         if (children == null && (selectingVideo || ScreenUtils.isTv(this)) &&
@@ -103,18 +96,21 @@ class LocalFileScreen : ScreenController() {
                 MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT))
                     ?.startsWith("video/") == true
         }
-        adapter?.setParentDir(if (isStorageRoot(dir)) null else dir.parentFile)
         files.sortWith { left, right ->
-            if (left == currentDir?.parentFile) return@sortWith -1
-            if (right == currentDir?.parentFile) return@sortWith 1
+            if (left == parent) return@sortWith -1
+            if (right == parent) return@sortWith 1
             if (left.isDirectory != right.isDirectory) return@sortWith if (left.isDirectory) -1 else 1
             left.name.compareTo(right.name, ignoreCase = true)
         }
-        adapter?.setNewData(files)
-        tvEmpty?.visibility = if (files.isEmpty()) View.VISIBLE else View.GONE
-        fileList?.postDelayed({
-            fileList?.requestFocus()
-        }, 100)
+        fileEntries = files.map { file ->
+            val isParent = parent != null && file == parent
+            LocalFileEntry(
+                file = file,
+                displayName = if (isParent) ".." else file.name,
+                isDirectory = isParent || file.isDirectory,
+                isParent = isParent
+            )
+        }
     }
 
     private fun open(item: File) {
@@ -141,7 +137,7 @@ class LocalFileScreen : ScreenController() {
     private fun isStorageRoot(dir: File): Boolean {
         return try {
             Environment.getExternalStorageDirectory().canonicalPath == dir.canonicalPath
-        } catch (ignored: Throwable) {
+        } catch (_: Throwable) {
             Environment.getExternalStorageDirectory().absolutePath == dir.absolutePath
         }
     }

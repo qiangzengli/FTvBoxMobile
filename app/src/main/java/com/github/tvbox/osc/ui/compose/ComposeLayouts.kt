@@ -15,8 +15,7 @@ import com.github.tvbox.osc.R
  */
 object ComposeLayouts {
     fun createActivityLayout(context: Context, layoutResId: Int): View? = when (layoutResId) {
-        R.layout.activity_collect, R.layout.activity_history, R.layout.activity_push,
-        R.layout.activity_local_file, R.layout.activity_setting, R.layout.activity_home,
+        R.layout.activity_setting, R.layout.activity_home,
         R.layout.activity_fast_search, R.layout.activity_search, R.layout.activity_detail,
         R.layout.activity_live_play -> inflate(context, layoutResId)
         else -> null

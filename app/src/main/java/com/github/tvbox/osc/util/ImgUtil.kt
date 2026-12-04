@@ -266,7 +266,7 @@ object ImgUtil {
         }
     }
 
-    private fun getUrl(urlParam: String): Any? {
+    internal fun getUrl(urlParam: String): Any? {
         var url = urlParam
         if (url.startsWith("data:")) return url
         var header: String? = null
@@ -309,7 +309,7 @@ object ImgUtil {
         return getUrl(url)
     }
 
-    private fun isInvalidImageUrl(urlParam: String?): Boolean {
+    internal fun isInvalidImageUrl(urlParam: String?): Boolean {
         var url = urlParam
         if (TextUtils.isEmpty(url)) return true
         url = url!!.trim()
