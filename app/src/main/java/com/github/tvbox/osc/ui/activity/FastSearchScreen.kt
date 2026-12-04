@@ -1,25 +1,52 @@
 package com.github.tvbox.osc.ui.activity
 
-import android.content.Intent
-import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
-import android.text.SpannableString
-import android.text.Spanned
 import android.text.TextUtils
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
-import android.text.style.StyleSpan
-import android.view.View
-import android.view.animation.BounceInterpolator
-import android.widget.LinearLayout
-import android.widget.TextView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
-import com.chad.library.adapter.base.BaseQuickAdapter
 import com.github.catvod.crawler.JsLoader
-import com.github.tvbox.osc.R
 import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.base.ScreenController
 import com.github.tvbox.osc.bean.AbsXml
@@ -27,10 +54,8 @@ import com.github.tvbox.osc.bean.Movie
 import com.github.tvbox.osc.bean.SourceBean
 import com.github.tvbox.osc.event.RefreshEvent
 import com.github.tvbox.osc.event.ServerEvent
-import com.github.tvbox.osc.ui.adapter.FastListAdapter
-import com.github.tvbox.osc.ui.adapter.FastSearchAdapter
-import com.github.tvbox.osc.ui.adapter.SearchWordAdapter
-import com.github.tvbox.osc.util.FastClickCheckUtil
+import com.github.tvbox.osc.ui.compose.FBoxColors
+import com.github.tvbox.osc.ui.compose.FBoxFocusableSurface
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.HistoryHelper
 import com.github.tvbox.osc.util.ScreenUtils
@@ -38,9 +63,6 @@ import com.github.tvbox.osc.util.SearchHelper
 import com.github.tvbox.osc.viewmodel.SourceViewModel
 import com.lzy.okgo.OkGo
 import com.orhanobut.hawk.Hawk
-import com.owen.tvrecyclerview.widget.TvRecyclerView
-import com.owen.tvrecyclerview.widget.V7GridLayoutManager
-import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
@@ -58,57 +80,51 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * @author pj567
- * @date :2020/12/23
- * @description:
- */
 class FastSearchScreen : ScreenController() {
 
     companion object {
         private const val SEARCH_THREAD_COUNT = 6
-        private val SEARCH_MAX_THREAD_COUNT = if (Build.VERSION.SDK_INT >= 35) 24 else if (Build.VERSION.SDK_INT >= 30) 18 else 12
+        private val SEARCH_MAX_THREAD_COUNT =
+            if (Build.VERSION.SDK_INT >= 35) 24 else if (Build.VERSION.SDK_INT >= 30) 18 else 12
         private const val SEARCH_PUMP_SECONDS = 2
         private const val SEARCH_NEXT_BATCH_SECONDS = 3
         private const val SEARCH_SITE_TIMEOUT_SECONDS = 15
-        private const val POSTER_FOCUS_ANIM_DURATION = 300L
-        private const val POSTER_FOCUS_SCALE = 1.05f
         private const val SEARCH_ALL_NAME = "全部"
     }
 
-    private var llLayout: LinearLayout? = null
-    private var mSearchTitle: TextView? = null
-    private var mGridView: TvRecyclerView? = null
-    private var mGridViewFilter: TvRecyclerView? = null
-    private var mGridViewWord: TvRecyclerView? = null
-    private var mGridViewWordFenci: TvRecyclerView? = null
     var sourceViewModel: SourceViewModel? = null
-
-    private var searchWordAdapter: SearchWordAdapter? = null
-    private var searchAdapter: FastSearchAdapter? = null
-    private var searchAdapterFilter: FastSearchAdapter? = null
-    private var spListAdapter: FastListAdapter? = null
     private var searchTitle = ""
     private var spNames: HashMap<String, String>? = null
-    private var isFilterMode = false
     private var searchFilterKey = ""
     private var resultVods: HashMap<String, ArrayList<Movie.Video>>? = null
     private val highMatchVods = ArrayList<Movie.Video>()
     private var showHighMatchResults = false
     private val quickSearchWord = ArrayList<String>()
     private val wordListNames = HashSet<String>()
-    private var wordListVersion = 0
-    private var selectedWordName = ""
     private var mCheckSources: HashMap<String, String>? = null
 
-    override fun getLayoutResID(): Int {
-        return R.layout.activity_fast_search
+    // Compose states
+    private var statusFirstLine by mutableStateOf("准备搜索")
+    private var statusSecondLine by mutableStateOf("结果 0")
+    private var searching by mutableStateOf(true)
+    private var isEmpty by mutableStateOf(false)
+    private var selectedWordName by mutableStateOf(SEARCH_ALL_NAME)
+    private var isFilterMode by mutableStateOf(false)
+    private val sourceTabs = mutableStateListOf<String>()
+    private val splitWords = mutableStateListOf<String>()
+    private val mainResults = mutableStateListOf<Movie.Video>()
+    private val filteredResults = mutableStateListOf<Movie.Video>()
+
+    override fun getLayoutResID(): Int = 0
+
+    override fun composeContent(): @Composable () -> Unit = {
+        FastSearchScreenCompose()
     }
 
     override fun init() {
         spNames = HashMap()
         resultVods = HashMap()
-        initView()
+        EventBus.getDefault().register(this)
         initViewModel()
         initData()
     }
@@ -120,228 +136,27 @@ class FastSearchScreen : ScreenController() {
         }
     }
 
-    private fun initView() {
-        EventBus.getDefault().register(this)
-        val isTv = ScreenUtils.isTv(this)
-        llLayout = findViewById(R.id.llLayout)
-        mSearchTitle = findViewById(R.id.mSearchTitle)
-        mGridView = findViewById(R.id.mGridView)
-        mGridViewWord = findViewById(R.id.mGridViewWord)
-        mGridViewFilter = findViewById(R.id.mGridViewFilter)
-        if (isTv) {
-            findViewById<View>(R.id.mobileSearchBack)?.visibility = View.GONE
-        }
-
-        mGridViewWord?.setHasFixedSize(true)
-        // Phone uses a 52dp top chip strip in both portrait and landscape; TV uses a vertical sidebar.
-        mGridViewWord?.layoutManager = V7LinearLayoutManager(this.mContext, if (isTv) 1 else 0, false)
-        spListAdapter = FastListAdapter()
-        mGridViewWord?.adapter = spListAdapter
-
-        spListAdapter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, _, position ->
-            val item = spListAdapter?.getItem(position)
-            if (item != null) selectWord(item)
-        }
-
-        mGridViewWord?.setOnItemListener(object : TvRecyclerView.OnItemListener {
-            override fun onItemPreSelected(parent: TvRecyclerView, itemView: View?, position: Int) {}
-
-            override fun onItemSelected(parent: TvRecyclerView, itemView: View?, position: Int) {
-                val item = spListAdapter?.getItem(position)
-                if (item != null) selectWord(item)
-            }
-
-            override fun onItemClick(parent: TvRecyclerView, itemView: View?, position: Int) {
-                val item = spListAdapter?.getItem(position)
-                if (item != null) selectWord(item)
-            }
-        })
-        mGridViewWord?.setOnInBorderKeyEventListener { direction, _ ->
-            if (!isTv) {
-                return@setOnInBorderKeyEventListener direction == View.FOCUS_UP
-            }
-            when (direction) {
-                View.FOCUS_UP -> {
-                    if ((searchWordAdapter?.itemCount ?: 0) > 0) {
-                        focusGridFirstOrSelected(mGridViewWordFenci)
-                    }
-                    true
-                }
-                View.FOCUS_RIGHT -> {
-                    val activeGrid = if (mGridViewFilter?.visibility == View.VISIBLE) mGridViewFilter else mGridView
-                    if ((activeGrid?.adapter?.itemCount ?: 0) > 0) {
-                        focusGridFirstOrSelected(activeGrid)
-                    }
-                    true
-                }
-                View.FOCUS_LEFT, View.FOCUS_DOWN -> true
-                else -> false
-            }
-        }
-
-        val spanCount = if (Hawk.get(HawkConfig.SEARCH_VIEW, 0) == 0) {
-            1
-        } else if (isTv) {
-            4
-        } else if (isPhonePortrait()) {
-            3
-        } else {
-            4
-        }
-        mGridView?.setHasFixedSize(true)
-        mGridView?.layoutManager = V7GridLayoutManager(this.mContext, spanCount)
-
-        searchAdapter = FastSearchAdapter()
-        mGridView?.adapter = searchAdapter
-        mGridView?.setOnItemListener(object : TvRecyclerView.OnItemListener {
-            override fun onItemPreSelected(parent: TvRecyclerView, itemView: View?, position: Int) {
-                setPosterFocusScale(itemView, false)
-            }
-
-            override fun onItemSelected(parent: TvRecyclerView, itemView: View?, position: Int) {
-                setPosterFocusScale(itemView, true)
-            }
-
-            override fun onItemClick(parent: TvRecyclerView, itemView: View?, position: Int) {}
-        })
-        if (isTv) {
-            mGridView?.setOnInBorderKeyEventListener { direction, _ ->
-                when (direction) {
-                    View.FOCUS_LEFT -> {
-                        focusGridFirstOrSelected(mGridViewWord)
-                        true
-                    }
-                    View.FOCUS_UP -> {
-                        if ((searchWordAdapter?.itemCount ?: 0) > 0) {
-                            focusGridFirstOrSelected(mGridViewWordFenci)
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    else -> false
-                }
-            }
-        }
-
-        searchAdapter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, view, position ->
-            FastClickCheckUtil.check(view)
-            val video = searchAdapter?.data?.getOrNull(position)
-            if (video != null) {
-                openSearchVideo(video, false)
-            }
-        }
-
-        mGridViewFilter?.layoutManager = V7GridLayoutManager(this.mContext, spanCount)
-        searchAdapterFilter = FastSearchAdapter()
-        mGridViewFilter?.adapter = searchAdapterFilter
-        mGridViewFilter?.setOnItemListener(object : TvRecyclerView.OnItemListener {
-            override fun onItemPreSelected(parent: TvRecyclerView, itemView: View?, position: Int) {
-                setPosterFocusScale(itemView, false)
-            }
-
-            override fun onItemSelected(parent: TvRecyclerView, itemView: View?, position: Int) {
-                setPosterFocusScale(itemView, true)
-            }
-
-            override fun onItemClick(parent: TvRecyclerView, itemView: View?, position: Int) {}
-        })
-        if (isTv) {
-            mGridViewFilter?.setOnInBorderKeyEventListener { direction, _ ->
-                when (direction) {
-                    View.FOCUS_LEFT -> {
-                        focusGridFirstOrSelected(mGridViewWord)
-                        true
-                    }
-                    View.FOCUS_UP -> {
-                        if ((searchWordAdapter?.itemCount ?: 0) > 0) {
-                            focusGridFirstOrSelected(mGridViewWordFenci)
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                    else -> false
-                }
-            }
-        }
-        searchAdapterFilter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, view, position ->
-            FastClickCheckUtil.check(view)
-            val video = searchAdapterFilter?.data?.getOrNull(position)
-            if (video != null) {
-                openSearchVideo(video, true)
-            }
-        }
-
-        llLayout?.let { setLoadSir(it) }
-
-        // 分词
-        searchWordAdapter = SearchWordAdapter()
-        mGridViewWordFenci = findViewById(R.id.mGridViewWordFenci)
-        mGridViewWordFenci?.adapter = searchWordAdapter
-        mGridViewWordFenci?.layoutManager = V7LinearLayoutManager(this.mContext, 0, false)
-        if (isTv) {
-            mGridViewWordFenci?.setOnInBorderKeyEventListener { direction, _ ->
-                if (direction == View.FOCUS_DOWN) {
-                    focusGridFirstOrSelected(mGridViewWord)
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-        searchWordAdapter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, _, position ->
-            val str = searchWordAdapter?.data?.getOrNull(position)
-            if (str != null) search(str)
-        }
-        searchWordAdapter?.setNewData(ArrayList())
-    }
-
-    private fun focusGridFirstOrSelected(grid: TvRecyclerView?) {
-        if (grid == null) return
-        val target = grid.layoutManager?.findViewByPosition(grid.selectedPosition.coerceAtLeast(0))
-            ?: grid.getChildAt(0)
-        if (target != null) {
-            target.requestFocus()
-        } else {
-            grid.requestFocus()
-        }
-    }
-
-    private fun setPosterFocusScale(itemView: View?, focused: Boolean) {
-        if (itemView == null) return
-        if (focused) {
-            itemView.bringToFront()
-        }
-        val scale = if (focused) POSTER_FOCUS_SCALE else 1.0f
-        itemView.animate()
-            .scaleX(scale)
-            .scaleY(scale)
-            .setDuration(POSTER_FOCUS_ANIM_DURATION)
-            .setInterpolator(BounceInterpolator())
-            .start()
-    }
-
     private fun initViewModel() {
         sourceViewModel = ViewModelProvider(this).get(SourceViewModel::class.java)
         sourceViewModel?.listResult?.observe(this, Observer { data ->
             if (!folderLoading) return@Observer
             folderLoading = false
+            searching = false
             val movie = data?.movie
             val videoList = movie?.videoList
             if (data == null || movie == null || videoList == null) {
-                showEmpty()
+                isEmpty = true
                 return@Observer
             }
-            showSuccess()
+            isEmpty = videoList.isEmpty()
             if (folderFilterMode) {
-                mGridView?.visibility = View.GONE
-                mGridViewFilter?.visibility = View.VISIBLE
-                searchAdapterFilter?.setNewData(videoList)
+                isFilterMode = true
+                filteredResults.clear()
+                filteredResults.addAll(videoList)
             } else {
-                mGridViewFilter?.visibility = View.GONE
-                mGridView?.visibility = View.VISIBLE
-                searchAdapter?.setNewData(videoList)
+                isFilterMode = false
+                mainResults.clear()
+                mainResults.addAll(videoList)
             }
         })
     }
@@ -349,13 +164,13 @@ class FastSearchScreen : ScreenController() {
     private fun openSearchVideo(video: Movie.Video, filterMode: Boolean) {
         pauseSearchTasks()
         if (TextUtils.equals("folder", video.tag)) {
-            val list = if (filterMode) searchAdapterFilter?.data else searchAdapter?.data
-            folderHistory.add(ArrayList(list ?: ArrayList()))
+            val list = if (filterMode) ArrayList(filteredResults) else ArrayList(mainResults)
+            folderHistory.add(list)
             folderHistoryFilter.add(filterMode)
             folderHistorySiteKeys.add(getSelectedSearchSiteKey())
             folderFilterMode = filterMode
             folderLoading = true
-            showLoading()
+            searching = true
             sourceViewModel?.getList(video.sourceKey ?: "", video.id ?: "")
             return
         }
@@ -382,19 +197,20 @@ class FastSearchScreen : ScreenController() {
                 return
             }
             folderLoading = false
+            searching = false
             val previous = folderHistory.removeAt(folderHistory.size - 1)
             val filterMode = folderHistoryFilter.removeAt(folderHistoryFilter.size - 1)
             folderHistorySiteKeys.removeAt(folderHistorySiteKeys.size - 1)
             folderFilterMode = filterMode
-            showSuccess()
+            isEmpty = previous.isEmpty()
             if (filterMode) {
-                mGridView?.visibility = View.GONE
-                mGridViewFilter?.visibility = View.VISIBLE
-                searchAdapterFilter?.setNewData(previous)
+                isFilterMode = true
+                filteredResults.clear()
+                filteredResults.addAll(previous)
             } else {
-                mGridViewFilter?.visibility = View.GONE
-                mGridView?.visibility = View.VISIBLE
-                searchAdapter?.setNewData(previous)
+                isFilterMode = false
+                mainResults.clear()
+                mainResults.addAll(previous)
             }
             return
         }
@@ -412,22 +228,19 @@ class FastSearchScreen : ScreenController() {
     private fun filterResult(spName: String?) {
         if (spName.isNullOrEmpty()) return
         selectedWordName = spName
-        setSelectedWordName(spName)
         if (TextUtils.equals(spName, SEARCH_ALL_NAME)) {
-            mGridView?.visibility = View.VISIBLE
-            mGridViewFilter?.visibility = View.GONE
+            isFilterMode = false
+            searchFilterKey = ""
             return
         }
-        mGridView?.visibility = View.GONE
-        mGridViewFilter?.visibility = View.VISIBLE
+        isFilterMode = true
         val key = spNames?.get(spName)
         if (key.isNullOrEmpty()) return
-
         if (TextUtils.equals(searchFilterKey, key)) return
         searchFilterKey = key
-
         val list = resultVods?.get(key) ?: ArrayList()
-        searchAdapterFilter?.setNewData(list)
+        filteredResults.clear()
+        filteredResults.addAll(list)
     }
 
     private fun selectWord(spName: String?) {
@@ -435,76 +248,18 @@ class FastSearchScreen : ScreenController() {
         filterResult(spName)
     }
 
-    private fun updateWordListWhenIdle(action: Runnable?) {
-        if (action == null) return
-        val grid = mGridViewWord
-        if (grid == null) {
-            action.run()
-            return
-        }
-        if (grid.isComputingLayout) {
-            grid.post {
-                updateWordListWhenIdle(action)
-            }
-            return
-        }
-        action.run()
-    }
-
-    private fun setSelectedWordName(spName: String) {
-        updateWordListWhenIdle(Runnable {
-            spListAdapter?.setSelectedName(spName)
-            val grid = mGridViewWord
-            if (grid != null) {
-                spListAdapter?.refreshVisibleSelection(grid)
-            }
-        })
-    }
-
     private fun setWordListData(data: List<String>) {
-        val wordList = ArrayList(data)
-        val version = ++wordListVersion
         wordListNames.clear()
-        wordListNames.addAll(wordList)
-        updateWordListWhenIdle(Runnable {
-            if (version != wordListVersion) return@Runnable
-            spListAdapter?.setNewData(wordList)
-            if (wordList.isNotEmpty() && TextUtils.equals(wordList[0], SEARCH_ALL_NAME)) {
-                mGridViewWord?.setSelectedPosition(0)
-                mGridViewWord?.setSelection(0)
-                requestWordListFirstFocus()
-            }
-        })
-    }
-
-    private fun requestWordListFirstFocus() {
-        val grid = mGridViewWord ?: return
-        grid.post {
-            if (isFinishing || mGridViewWord == null) return@post
-            mGridViewWord?.setSelectedPosition(0)
-            mGridViewWord?.setSelection(0)
-            val firstChild = mGridViewWord?.getChildAt(0)
-            if (firstChild != null) {
-                firstChild.requestFocus()
-            } else {
-                mGridViewWord?.requestFocus()
-            }
-        }
+        wordListNames.addAll(data)
+        sourceTabs.clear()
+        sourceTabs.addAll(data)
     }
 
     private fun addWordListDataIfAbsent(name: String?) {
         if (name.isNullOrEmpty() || !wordListNames.add(name)) return
-        val version = wordListVersion
-        updateWordListWhenIdle(Runnable {
-            if (version != wordListVersion) return@Runnable
-            val names = spListAdapter?.data ?: ArrayList()
-            for (i in 0 until names.size) {
-                if (TextUtils.equals(name, names[i])) {
-                    return@Runnable
-                }
-            }
-            spListAdapter?.addData(name)
-        })
+        if (!sourceTabs.contains(name)) {
+            sourceTabs.add(name)
+        }
     }
 
     private fun fenci() {
@@ -515,7 +270,7 @@ class FastSearchScreen : ScreenController() {
     }
 
     private fun initData() {
-        showLoading()
+        searching = true
         withVodConfig { startInitialSearch() }
     }
 
@@ -524,7 +279,7 @@ class FastSearchScreen : ScreenController() {
         val intent = intent
         if (intent != null && intent.hasExtra("title")) {
             val title = intent.getStringExtra("title") ?: ""
-            showLoading()
+            searching = true
             search(title)
         }
     }
@@ -533,7 +288,7 @@ class FastSearchScreen : ScreenController() {
     fun server(event: ServerEvent) {
         if (event.type == ServerEvent.SERVER_SEARCH) {
             val title = event.obj as? String ?: ""
-            showLoading()
+            searching = true
             search(title)
         }
     }
@@ -547,9 +302,11 @@ class FastSearchScreen : ScreenController() {
                 searchData(null)
             }
         } else if (event.type == RefreshEvent.TYPE_QUICK_SEARCH_WORD) {
+            @Suppress("UNCHECKED_CAST")
             val data = event.obj as? List<String>
             if (data != null) {
-                searchWordAdapter?.setNewData(data)
+                splitWords.clear()
+                splitWords.addAll(data)
             }
         }
         updateSearchStatus()
@@ -561,14 +318,13 @@ class FastSearchScreen : ScreenController() {
 
     private fun search(title: String) {
         cancel()
-        showLoading()
+        searching = true
+        isEmpty = false
         this.searchTitle = title
+        quickSearchWord.clear()
         fenci()
-        mGridView?.visibility = View.INVISIBLE
-        mGridViewFilter?.visibility = View.GONE
-        searchAdapter?.setNewData(ArrayList())
-        searchAdapterFilter?.setNewData(ArrayList())
-
+        mainResults.clear()
+        filteredResults.clear()
         selectedWordName = ""
         filterResult(SEARCH_ALL_NAME)
         resultVods?.clear()
@@ -581,9 +337,7 @@ class FastSearchScreen : ScreenController() {
         timedOutSearchCount.set(0)
         updateSearchStatus()
 
-        //写入历史记录
         HistoryHelper.setSearchHistory(title)
-
         searchResult()
     }
 
@@ -621,8 +375,8 @@ class FastSearchScreen : ScreenController() {
         } catch (th: Throwable) {
             th.printStackTrace()
         } finally {
-            searchAdapter?.setNewData(ArrayList())
-            searchAdapterFilter?.setNewData(ArrayList())
+            mainResults.clear()
+            filteredResults.clear()
             allRunCount.set(0)
             pendingSearchKeys.clear()
             waitingSearchTasks.clear()
@@ -651,16 +405,12 @@ class FastSearchScreen : ScreenController() {
         val blockingSearchTasks = ArrayList<SearchTask>()
         val hots = ArrayList<String>()
         hots.add(SEARCH_ALL_NAME)
-
         setWordListData(hots)
+
         for (bean in searchRequestList) {
-            if (!bean.isSearchable()) {
-                continue
-            }
+            if (!bean.isSearchable()) continue
             val checkSources = mCheckSources
-            if (checkSources != null && !checkSources.containsKey(bean.key)) {
-                continue
-            }
+            if (checkSources != null && !checkSources.containsKey(bean.key)) continue
             val task = SearchTask(bean.key, searchTitle, currentSearchToken, isBlockingSearchSource(bean))
             if (task.blocking) {
                 blockingSearchTasks.add(task)
@@ -674,7 +424,8 @@ class FastSearchScreen : ScreenController() {
         searchTasks.addAll(blockingSearchTasks)
 
         if (searchTasks.isEmpty()) {
-            showEmpty()
+            searching = false
+            isEmpty = true
             setSearchStatusText("无搜索源", "结果 0")
             return
         }
@@ -733,7 +484,7 @@ class FastSearchScreen : ScreenController() {
     }
 
     private fun shouldShowHighMatchResults(): Boolean {
-        if (showHighMatchResults || (searchAdapter?.data?.size ?: 0) > 0) return false
+        if (showHighMatchResults || mainResults.isNotEmpty()) return false
         val total = totalSearchCount.get()
         val threshold = Math.min(SEARCH_THREAD_COUNT, total)
         return threshold > 0 && total - allRunCount.get() >= threshold
@@ -741,24 +492,16 @@ class FastSearchScreen : ScreenController() {
 
     private fun addMainSearchResults(data: List<Movie.Video>?) {
         if (data.isNullOrEmpty()) return
-        if ((searchAdapter?.data?.size ?: 0) > 0) {
-            searchAdapter?.addData(data)
-        } else {
-            showSuccess()
-            if (!isFilterMode) mGridView?.visibility = View.VISIBLE
-            searchAdapter?.setNewData(data)
-        }
+        searching = false
+        isEmpty = false
+        mainResults.addAll(data)
     }
 
     private fun searchData(absXml: AbsXml?) {
-        if (!isCurrentSearchResult(absXml)) {
-            return
-        }
+        if (!isCurrentSearchResult(absXml)) return
         val sourceKey = absXml?.sourceKey ?: ""
         val token = absXml?.searchToken ?: ""
-        if (!markSearchFinished(sourceKey, token)) {
-            return
-        }
+        if (!markSearchFinished(sourceKey, token)) return
         releaseSearchSlotAndStartNext(sourceKey, token)
         var lastSourceKey = ""
         val exactData = ArrayList<Movie.Video>()
@@ -771,10 +514,14 @@ class FastSearchScreen : ScreenController() {
                 detailFallbackSearchResults.add(video)
                 val vods = resultVods
                 if (vods != null) {
-                    if (!vods.containsKey(video.sourceKey)) {
-                        vods[video.sourceKey ?: ""] = ArrayList()
+                    val key = video.sourceKey ?: ""
+                    if (!vods.containsKey(key)) {
+                        vods[key] = ArrayList()
                     }
-                    vods[video.sourceKey ?: ""]?.add(video)
+                    vods[key]?.add(video)
+                    if (isFilterMode && TextUtils.equals(searchFilterKey, key)) {
+                        filteredResults.add(video)
+                    }
                 }
                 if (isHighMatchSearchResult(video)) {
                     highMatchVods.add(video)
@@ -784,7 +531,7 @@ class FastSearchScreen : ScreenController() {
                     exactData.add(video)
                 }
                 if (!TextUtils.equals(video.sourceKey, lastSourceKey)) {
-                    lastSourceKey = this.addWordAdapterIfNeed(video.sourceKey ?: "")
+                    lastSourceKey = addWordAdapterIfNeed(video.sourceKey ?: "")
                 }
             }
         }
@@ -802,24 +549,16 @@ class FastSearchScreen : ScreenController() {
     }
 
     private fun putDetailFallbackCandidates(bundle: Bundle?, selectedVideo: Movie.Video?) {
-        if (bundle == null || selectedVideo == null || TextUtils.isEmpty(selectedVideo.name)) {
-            return
-        }
+        if (bundle == null || selectedVideo == null || TextUtils.isEmpty(selectedVideo.name)) return
         val title = selectedVideo.name?.trim() ?: ""
         val candidates = ArrayList<Movie.Video>()
         val keys = HashSet<String>()
         for (video in detailFallbackSearchResults) {
-            if (video == null || TextUtils.isEmpty(video.id)
-                || !TextUtils.equals(title, video.name?.trim() ?: "")
-            ) {
-                continue
-            }
+            if (TextUtils.isEmpty(video.id) || !TextUtils.equals(title, video.name?.trim() ?: "")) continue
             val key = (video.sourceKey ?: "") + "|" + video.id
             if (keys.add(key)) {
                 candidates.add(video)
-                if (candidates.size >= 20) {
-                    break
-                }
+                if (candidates.size >= 20) break
             }
         }
         if (candidates.isNotEmpty()) {
@@ -853,9 +592,7 @@ class FastSearchScreen : ScreenController() {
     }
 
     private fun updateSearchStatusOnUiThread() {
-        runOnUiThread {
-            updateSearchStatus()
-        }
+        runOnUiThread { updateSearchStatus() }
     }
 
     private fun scheduleSearchTimeout(sourceKey: String, searchToken: String) {
@@ -894,9 +631,7 @@ class FastSearchScreen : ScreenController() {
 
     private fun startNextSearchBatch(searchToken: String) {
         for (i in 0 until SEARCH_THREAD_COUNT) {
-            if (!startNextSearchTask(searchToken)) {
-                return
-            }
+            if (!startNextSearchTask(searchToken)) return
         }
     }
 
@@ -905,9 +640,7 @@ class FastSearchScreen : ScreenController() {
         val task = takeNextSearchTask(searchToken) ?: return false
         if (!submitSearchTask(task)) {
             startedSearchKeys.remove(task.sourceKey)
-            synchronized(waitingSearchTasks) {
-                waitingSearchTasks.add(0, task)
-            }
+            synchronized(waitingSearchTasks) { waitingSearchTasks.add(0, task) }
             return false
         }
         return true
@@ -927,9 +660,7 @@ class FastSearchScreen : ScreenController() {
     }
 
     private fun resumePausedSearches() {
-        if (!searchPaused) {
-            return
-        }
+        if (!searchPaused) return
         searchPaused = false
         val sourceKeys = getPendingSearchKeys()
         if (sourceKeys.isEmpty()) {
@@ -989,12 +720,8 @@ class FastSearchScreen : ScreenController() {
     private fun markSearchFinished(sourceKey: String, searchToken: String): Boolean {
         if (!isCurrentSearchToken(searchToken)) return false
         synchronized(pendingSearchKeys) {
-            if (TextUtils.isEmpty(sourceKey)) {
-                return false
-            }
-            if (!pendingSearchKeys.remove(sourceKey)) {
-                return false
-            }
+            if (TextUtils.isEmpty(sourceKey)) return false
+            if (!pendingSearchKeys.remove(sourceKey)) return false
             allRunCount.set(pendingSearchKeys.size)
             return true
         }
@@ -1013,9 +740,7 @@ class FastSearchScreen : ScreenController() {
 
     private fun isSearchPending(sourceKey: String, searchToken: String): Boolean {
         if (!isCurrentSearchToken(searchToken) || TextUtils.isEmpty(sourceKey)) return false
-        synchronized(pendingSearchKeys) {
-            return pendingSearchKeys.contains(sourceKey)
-        }
+        synchronized(pendingSearchKeys) { return pendingSearchKeys.contains(sourceKey) }
     }
 
     private fun isBlockingSearchSource(bean: SourceBean?): Boolean {
@@ -1023,23 +748,20 @@ class FastSearchScreen : ScreenController() {
     }
 
     private fun getPendingSearchKeys(): List<String> {
-        synchronized(pendingSearchKeys) {
-            return ArrayList(pendingSearchKeys)
-        }
+        synchronized(pendingSearchKeys) { return ArrayList(pendingSearchKeys) }
     }
 
     private fun getWaitingSearchCount(): Int {
-        synchronized(waitingSearchTasks) {
-            return waitingSearchTasks.size
-        }
+        synchronized(waitingSearchTasks) { return waitingSearchTasks.size }
     }
 
     private fun finishSearchIfDone() {
         if (allRunCount.get() > 0) return
         searchPaused = false
+        searching = false
         updateSearchStatus()
-        if ((searchAdapter?.data?.size ?: 0) == 0 && (resultVods?.isEmpty() != false)) {
-            showEmpty()
+        if (mainResults.isEmpty() && (resultVods?.isEmpty() != false)) {
+            isEmpty = true
         }
         cancel()
         if (searchTimeoutExecutor != null) {
@@ -1054,10 +776,6 @@ class FastSearchScreen : ScreenController() {
         }
     }
 
-    private fun getResultCount(): Int {
-        return searchAdapter?.data?.size ?: 0
-    }
-
     private fun updateSearchStatus() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             updateSearchStatusOnUiThread()
@@ -1067,7 +785,7 @@ class FastSearchScreen : ScreenController() {
         val pending = allRunCount.get()
         val finished = Math.max(0, total - pending)
         val started = Math.min(total, getStartedSearchCount())
-        val results = getResultCount()
+        val results = mainResults.size
         val timeouts = timedOutSearchCount.get()
 
         val firstLine: String
@@ -1081,9 +799,7 @@ class FastSearchScreen : ScreenController() {
         } else if (pending <= 0) {
             firstLine = "搜索完成 $results"
             secondLine = "源 $total/$total"
-            if (timeouts > 0) {
-                secondLine += " · 超时 $timeouts"
-            }
+            if (timeouts > 0) secondLine += " · 超时 $timeouts"
         } else if (started >= total) {
             firstLine = if (finished > 0) "等慢源 $pending" else "等待返回 $pending"
             secondLine = "结果 $results · 完成 $finished/$total"
@@ -1095,15 +811,8 @@ class FastSearchScreen : ScreenController() {
     }
 
     private fun setSearchStatusText(firstLine: String, secondLine: String) {
-        val titleView = mSearchTitle ?: return
-        val text = "$firstLine\n$secondLine"
-        val span = SpannableString(text)
-        val split = firstLine.length
-        span.setSpan(StyleSpan(Typeface.BOLD), 0, split, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        span.setSpan(RelativeSizeSpan(1.05f), 0, split, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        span.setSpan(RelativeSizeSpan(0.78f), split + 1, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        span.setSpan(ForegroundColorSpan(-0x33000001), split + 1, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        titleView.text = span
+        statusFirstLine = firstLine
+        statusSecondLine = secondLine
     }
 
     private inner class SearchTask(
@@ -1149,5 +858,233 @@ class FastSearchScreen : ScreenController() {
             th.printStackTrace()
         }
         EventBus.getDefault().unregister(this)
+    }
+
+    @Composable
+    private fun FastSearchScreenCompose() {
+        val isTv = ScreenUtils.isTv(this)
+        val firstTabFocus = remember { FocusRequester() }
+
+        LaunchedEffect(sourceTabs.size) {
+            if (isTv && sourceTabs.isNotEmpty()) {
+                runCatching { firstTabFocus.requestFocus() }
+            }
+        }
+
+        val activeList = if (isFilterMode) filteredResults else mainResults
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(FBoxColors.Bg)
+                .then(if (isTv) Modifier.padding(20.dp) else Modifier.statusBarsPadding().padding(14.dp)),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Top bar: Back (mobile) + status + fenci split words
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!isTv) {
+                    FBoxFocusableSurface(
+                        onClick = { onBackPressed() },
+                        modifier = Modifier.size(40.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(text = "←", color = FBoxColors.TextPrimary, fontSize = 18.sp)
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(FBoxColors.Card)
+                        .border(1.dp, FBoxColors.Border, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = statusFirstLine,
+                        color = FBoxColors.TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = statusSecondLine,
+                        color = FBoxColors.TextSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 1
+                    )
+                }
+
+                if (splitWords.isNotEmpty()) {
+                    LazyRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(splitWords, key = { it }) { word ->
+                            FBoxFocusableSurface(
+                                onClick = { search(word) },
+                                selected = word == searchTitle,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = word,
+                                    color = FBoxColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isTv) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Left vertical source filter sidebar
+                    LazyColumn(
+                        modifier = Modifier
+                            .width(190.dp)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 16.dp)
+                    ) {
+                        items(sourceTabs.size, key = { idx -> sourceTabs[idx] }) { idx ->
+                            val name = sourceTabs[idx]
+                            FBoxFocusableSurface(
+                                onClick = { selectWord(name) },
+                                selected = name == selectedWordName,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp)
+                                    .then(if (idx == 0) Modifier.focusRequester(firstTabFocus) else Modifier),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = name,
+                                    color = FBoxColors.TextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (name == selectedWordName) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Right results area
+                    FastSearchResultsPane(
+                        isTv = true,
+                        results = activeList,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            } else {
+                // Mobile horizontal source chip strip
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(sourceTabs, key = { it }) { name ->
+                        FBoxFocusableSurface(
+                            onClick = { selectWord(name) },
+                            selected = name == selectedWordName,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = name,
+                                color = FBoxColors.TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = if (name == selectedWordName) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                FastSearchResultsPane(
+                    isTv = false,
+                    results = activeList,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun FastSearchResultsPane(
+        isTv: Boolean,
+        results: List<Movie.Video>,
+        modifier: Modifier = Modifier
+    ) {
+        Box(modifier = modifier) {
+            when {
+                searching && results.isEmpty() -> {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(color = FBoxColors.BorderFocused)
+                        Text("正在聚合搜索...", color = FBoxColors.TextSecondary, fontSize = 14.sp)
+                    }
+                }
+                isEmpty && results.isEmpty() -> {
+                    Text(
+                        text = "未找到相关影片",
+                        color = FBoxColors.TextSecondary,
+                        fontSize = 15.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+                else -> {
+                    val isPosterMode = Hawk.get(HawkConfig.SEARCH_VIEW, 0) != 0
+                    if (!isPosterMode) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp)
+                        ) {
+                            items(results, key = { "${it.sourceKey}|${it.id}|${it.name}" }) { video ->
+                                SearchResultListRow(
+                                    video = video,
+                                    onClick = { openSearchVideo(video, isFilterMode) }
+                                )
+                            }
+                        }
+                    } else {
+                        val cols = if (isTv) 4 else if (isPhonePortrait()) 3 else 4
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(cols),
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp)
+                        ) {
+                            items(results, key = { "${it.sourceKey}|${it.id}|${it.name}" }) { video ->
+                                SearchResultPosterCard(
+                                    video = video,
+                                    onClick = { openSearchVideo(video, isFilterMode) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

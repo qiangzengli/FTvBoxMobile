@@ -168,9 +168,6 @@ abstract class ScreenController : ContextThemeWrapper(), LifecycleOwner, ViewMod
         if (compose == null && !isTvMode()) {
             com.fbox.mobile.MobileActions.installScreen(contentView)
         }
-        if (compose == null) {
-            contentView.findViewById<View>(R.id.mobileSearchBack)?.setOnClickListener { onBackPressed() }
-        }
     }
 
     open fun onStart() {

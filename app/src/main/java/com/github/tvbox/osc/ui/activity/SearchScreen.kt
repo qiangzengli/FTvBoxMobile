@@ -1,30 +1,68 @@
 package com.github.tvbox.osc.ui.activity
 
-import android.content.Context
-import android.content.DialogInterface
-import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
-import android.text.Editable
 import android.text.TextUtils
-import android.text.TextWatcher
-import android.view.Gravity
-import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
-import android.widget.GridLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
-import com.chad.library.adapter.base.BaseQuickAdapter
-import com.fbox.mobile.MobileSheets
 import com.github.catvod.crawler.JsLoader
-import com.github.tvbox.osc.R
 import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.base.ScreenController
 import com.github.tvbox.osc.bean.AbsXml
@@ -33,20 +71,18 @@ import com.github.tvbox.osc.bean.SourceBean
 import com.github.tvbox.osc.event.RefreshEvent
 import com.github.tvbox.osc.event.ServerEvent
 import com.github.tvbox.osc.server.ControlManager
-import com.github.tvbox.osc.ui.adapter.PinyinAdapter
-import com.github.tvbox.osc.ui.adapter.SearchAdapter
+import com.github.tvbox.osc.ui.compose.FBoxColors
+import com.github.tvbox.osc.ui.compose.FBoxFocusableSurface
+import com.github.tvbox.osc.ui.compose.FBoxPosterImage
 import com.github.tvbox.osc.ui.dialog.RemoteDialog
 import com.github.tvbox.osc.ui.dialog.SearchCheckboxDialog
 import com.github.tvbox.osc.ui.tv.QRCodeGen
-import com.github.tvbox.osc.ui.tv.widget.SearchKeyboard
-import com.github.tvbox.osc.util.FastClickCheckUtil
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.HistoryHelper
 import com.github.tvbox.osc.util.ScreenUtils
 import com.github.tvbox.osc.util.SearchHelper
 import com.github.tvbox.osc.viewmodel.SourceViewModel
 import com.google.gson.Gson
-import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -54,9 +90,6 @@ import com.lzy.okgo.OkGo
 import com.lzy.okgo.callback.AbsCallback
 import com.lzy.okgo.model.Response
 import com.orhanobut.hawk.Hawk
-import com.owen.tvrecyclerview.widget.TvRecyclerView
-import com.owen.tvrecyclerview.widget.V7GridLayoutManager
-import com.owen.tvrecyclerview.widget.V7LinearLayoutManager
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
@@ -73,30 +106,27 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * @author pj567
- * @date :2020/12/23
- * @description:
- */
 class SearchScreen : ScreenController() {
 
     companion object {
-        private const val HOT_SEARCH_URL = "https://movie.douban.com/j/search_subjects?type=tv&tag=%E7%83%AD%E9%97%A8&sort=recommend&page_limit=20&page_start=0"
+        private const val HOT_SEARCH_URL =
+            "https://movie.douban.com/j/search_subjects?type=tv&tag=%E7%83%AD%E9%97%A8&sort=recommend&page_limit=20&page_start=0"
         private const val SEARCH_THREAD_COUNT = 6
-        private val SEARCH_MAX_THREAD_COUNT = if (Build.VERSION.SDK_INT >= 35) 24 else if (Build.VERSION.SDK_INT >= 30) 18 else 12
+        private val SEARCH_MAX_THREAD_COUNT =
+            if (Build.VERSION.SDK_INT >= 35) 24 else if (Build.VERSION.SDK_INT >= 30) 18 else 12
         private const val SEARCH_NEXT_BATCH_SECONDS = 3
         private const val SEARCH_SITE_TIMEOUT_SECONDS = 15
         private val DEFAULT_HOT_WORDS = arrayOf(
-            "家业",
-            "主角",
-            "低智商犯罪",
-            "苏超",
-            "书卷一梦",
-            "美人余",
-            "藏海传",
-            "长安的荔枝",
-            "庆余年",
-            "凡人修仙传"
+            "家业", "主角", "低智商犯罪", "苏超", "书卷一梦",
+            "美人余", "藏海传", "长安的荔枝", "庆余年", "凡人修仙传"
+        )
+        private val KEYBOARD_KEYS = listOf(
+            "A", "B", "C", "D", "E", "F",
+            "G", "H", "I", "J", "K", "L",
+            "M", "N", "O", "P", "Q", "R",
+            "S", "T", "U", "V", "W", "X",
+            "Y", "Z", "1", "2", "3", "4",
+            "5", "6", "7", "8", "9", "0"
         )
 
         private var mCheckSources: HashMap<String, String>? = null
@@ -111,37 +141,34 @@ class SearchScreen : ScreenController() {
         }
     }
 
-    private var llLayout: LinearLayout? = null
-    private var showingResults = false
-    private var llHistoryWord: LinearLayout? = null
-    private var mGridView: TvRecyclerView? = null
-    private var mGridViewWord: TvRecyclerView? = null
-    private var historyWordGrid: GridLayout? = null
     var sourceViewModel: SourceViewModel? = null
     private var remoteDialog: RemoteDialog? = null
-    private var etSearch: EditText? = null
-    private var tvSearch: TextView? = null
-    private var tvClear: TextView? = null
-    private var tvHistoryClear: ImageView? = null
-    private var keyboard: SearchKeyboard? = null
-    private var searchAdapter: SearchAdapter? = null
-    private var wordAdapter: PinyinAdapter? = null
-    private var hotWordAdapter: PinyinAdapter? = null
+    private var mSearchCheckboxDialog: SearchCheckboxDialog? = null
     private var searchTitle = ""
     private val highMatchVods = ArrayList<Movie.Video>()
     private var showHighMatchResults = false
-    private var tvSearchCheckboxBtn: TextView? = null
-    private var mSearchCheckboxDialog: SearchCheckboxDialog? = null
-    private var wordsSwitch: TextView? = null
     private var aggregateSearchMode = false
-    private var aggregateSearchModeInited = false
 
-    override fun getLayoutResID(): Int {
-        return R.layout.activity_search
+    // Compose states
+    private var queryText by mutableStateOf("")
+    private var showingResults by mutableStateOf(false)
+    private var searching by mutableStateOf(false)
+    private var isEmpty by mutableStateOf(false)
+    private var wordHeader by mutableStateOf("热门搜索")
+    private val hotWords = mutableStateListOf<String>()
+    private val historyWords = mutableStateListOf<String>()
+    private val searchResults = mutableStateListOf<Movie.Video>()
+    private var remoteAddress by mutableStateOf("")
+    private var remoteQrBitmap by mutableStateOf<Bitmap?>(null)
+
+    override fun getLayoutResID(): Int = 0
+
+    override fun composeContent(): @Composable () -> Unit = {
+        SearchScreenCompose()
     }
 
     override fun init() {
-        initView()
+        EventBus.getDefault().register(this)
         initViewModel()
         initData()
         hasKeyBoard = true
@@ -154,190 +181,23 @@ class SearchScreen : ScreenController() {
             resumePausedSearches()
         }
         updateSearchRemoteQr()
-        requestSearchFocusWhenReady()
         applySearchWordMode()
         refreshSearchHistoryWords()
         val currentHots = hots
-        if (currentHots != null && currentHots.isNotEmpty() && (etSearch?.text?.isNullOrEmpty() != false)) {
-            hotWordAdapter?.setNewData(currentHots)
-        }
-    }
-
-    private fun requestSearchFocusWhenReady() {
-        if (showingResults) return
-        if (ScreenUtils.isTv(this)) {
-            keyboard?.post {
-                if (!showingResults) {
-                    keyboard?.requestKeyboardFocus()
-                }
-            }
-        } else if (etSearch != null) {
-            etSearch?.requestFocus()
-        }
-    }
-
-    private fun initView() {
-        EventBus.getDefault().register(this)
-        val isTv = ScreenUtils.isTv(this)
-        llLayout = findViewById(R.id.llLayout)
-        llHistoryWord = findViewById(R.id.llHistoryWord)
-        etSearch = findViewById(R.id.etSearch)
-        tvSearch = findViewById(R.id.tvSearch)
-        tvSearchCheckboxBtn = findViewById(R.id.tvSearchCheckboxBtn)
-        tvClear = findViewById(R.id.tvClear)
-        mGridView = findViewById(R.id.mGridView)
-        keyboard = findViewById(R.id.keyBoardRoot)
-        mGridViewWord = findViewById(R.id.mGridViewWord)
-        historyWordGrid = findViewById(R.id.historyWordGrid)
-        tvHistoryClear = findViewById(R.id.tvHistoryClear)
-        if (isTv) {
-            findViewById<View>(R.id.mobileSearchBack)?.visibility = View.GONE
-            keyboard?.visibility = View.VISIBLE
-            findViewById<View>(R.id.remoteRoot)?.visibility = View.VISIBLE
-            etSearch?.showSoftInputOnFocus = false
-            etSearch?.setOnClickListener {
-                etSearch?.showSoftInputOnFocus = true
-                etSearch?.requestFocus()
-                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.showSoftInput(etSearch, InputMethodManager.SHOW_IMPLICIT)
-            }
-            updateSearchRemoteQr()
-        }
-        mGridViewWord?.setHasFixedSize(true)
-        wordAdapter = PinyinAdapter()
-        hotWordAdapter = PinyinAdapter()
-        wordsSwitch = findViewById(R.id.wordSwitch)
-        applySearchWordMode()
-        wordAdapter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { adapter, _, position ->
-            val item = wordAdapter?.getItem(position)
-            if (item != null) startSearch(item)
-        }
-        hotWordAdapter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { adapter, _, position ->
-            val item = hotWordAdapter?.getItem(position)
-            if (item != null) startSearch(item)
-        }
-        mGridView?.setHasFixedSize(true)
-        if (Hawk.get(HawkConfig.SEARCH_VIEW, 0) == 0) {
-            mGridView?.layoutManager = V7LinearLayoutManager(this.mContext, 1, false)
-        } else {
-            mGridView?.layoutManager = V7GridLayoutManager(this.mContext, if (isTv) 4 else 3)
-        }
-        searchAdapter = SearchAdapter()
-        mGridView?.adapter = searchAdapter
-        if (isTv) {
-            mGridView?.setOnItemListener(object : TvRecyclerView.OnItemListener {
-                override fun onItemPreSelected(parent: TvRecyclerView, itemView: View?, position: Int) {
-                    itemView?.animate()?.scaleX(1.0f)?.scaleY(1.0f)?.setDuration(150)?.start()
-                }
-
-                override fun onItemSelected(parent: TvRecyclerView, itemView: View?, position: Int) {
-                    itemView?.bringToFront()
-                    itemView?.animate()?.scaleX(1.04f)?.scaleY(1.04f)?.setDuration(150)?.start()
-                }
-
-                override fun onItemClick(parent: TvRecyclerView, itemView: View?, position: Int) {}
-            })
-        }
-        searchAdapter?.onItemClickListener = BaseQuickAdapter.OnItemClickListener { _, view, position ->
-            FastClickCheckUtil.check(view)
-            val video = searchAdapter?.data?.getOrNull(position)
-            if (video != null) {
-                openSearchVideo(video)
-            }
-        }
-        keyboard?.setOnSearchKeyListener { pos, key ->
-            when {
-                pos == 0 || key == "远程搜索" -> {
-                    remoteDialog?.dismiss()
-                    remoteDialog = RemoteDialog(this@SearchScreen).also { it.show() }
-                }
-                pos == 1 || key == "删除" -> {
-                    val current = etSearch?.text?.toString() ?: ""
-                    if (current.isNotEmpty()) {
-                        val next = current.substring(0, current.length - 1)
-                        etSearch?.setText(next)
-                        etSearch?.setSelection(next.length)
-                        if (next.isEmpty()) {
-                            if (showingResults) resetSearchResults()
-                            restoreHotWords()
-                        } else {
-                            loadRec(next)
-                        }
-                    } else if (showingResults) {
-                        resetSearchResults()
-                    }
-                }
-                else -> {
-                    val next = (etSearch?.text?.toString() ?: "") + key
-                    etSearch?.setText(next)
-                    etSearch?.setSelection(next.length)
-                    if (showingResults) {
-                        showSearchResults(false)
-                    }
-                    loadRec(next)
-                }
-            }
-        }
-        tvHistoryClear?.setOnClickListener { v ->
-            FastClickCheckUtil.check(v)
-            HistoryHelper.clearSearchHistory()
-            refreshSearchHistoryWords()
-            Toast.makeText(mContext, "已清空搜索历史", Toast.LENGTH_SHORT).show()
-        }
-        tvSearch?.setOnClickListener { startSearch(etSearch?.text?.toString() ?: "") }
-        tvClear?.setOnClickListener {
-            resetSearchResults()
-            etSearch?.setText("")
-            restoreHotWords()
-            if (isTv) keyboard?.requestKeyboardFocus() else etSearch?.requestFocus()
-        }
-        etSearch?.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(value: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(value: CharSequence?, start: Int, before: Int, count: Int) {
-                tvClear?.visibility = if (value.isNullOrEmpty()) View.GONE else View.VISIBLE
-                if (isTv && value.isNullOrEmpty()) {
-                    restoreHotWords()
-                }
-            }
-            override fun afterTextChanged(value: Editable?) {}
-        })
-        etSearch?.setOnEditorActionListener { _, action, event ->
-            if (action == EditorInfo.IME_ACTION_SEARCH || action == EditorInfo.IME_ACTION_DONE
-                || (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP)
-            ) {
-                startSearch(etSearch?.text?.toString() ?: "")
-                true
-            } else {
-                false
-            }
-        }
-        llLayout?.let { setLoadSir(it) }
-        tvSearchCheckboxBtn?.setOnClickListener {
-            val searchAbleSource = ApiConfig.get().getSearchSourceBeanList()
-            if (mSearchCheckboxDialog == null) {
-                mSearchCheckboxDialog = SearchCheckboxDialog(this@SearchScreen, searchAbleSource.toMutableList(), mCheckSources)
-            } else {
-                if (searchAbleSource.size != mSearchCheckboxDialog?.mSourceList?.size) {
-                    mSearchCheckboxDialog?.mSourceList = searchAbleSource.toMutableList()
-                }
-            }
-            mSearchCheckboxDialog?.setOnDismissListener { dialog ->
-                dialog.dismiss()
-            }
-            mSearchCheckboxDialog?.show()
+        if (currentHots != null && currentHots.isNotEmpty() && queryText.isEmpty()) {
+            setHotWordsData(currentHots)
         }
     }
 
     private fun startSearch(wd: String?) {
         val keyword = wd?.trim() ?: ""
         if (keyword.isEmpty()) {
-            etSearch?.error = "请输入搜索内容"
+            Toast.makeText(mContext, "请输入搜索内容", Toast.LENGTH_SHORT).show()
             return
         }
-        hiddenImm()
-        etSearch?.setText(keyword)
-        etSearch?.setSelection(keyword.length)
+        queryText = keyword
         HistoryHelper.setSearchHistory(keyword)
+        refreshSearchHistoryWords()
         if (Hawk.get(HawkConfig.FAST_SEARCH_MODE, true)) {
             val bundle = Bundle()
             bundle.putString("title", keyword)
@@ -345,12 +205,6 @@ class SearchScreen : ScreenController() {
         } else {
             search(keyword)
         }
-    }
-
-    private fun showSearchResults(show: Boolean) {
-        showingResults = show
-        findViewById<View>(R.id.mobileSearchSuggestions)?.visibility = if (show) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.mobileSearchResults)?.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     private fun resetSearchResults() {
@@ -361,36 +215,23 @@ class SearchScreen : ScreenController() {
         searchTitle = ""
         folderHistory.clear()
         folderLoading = false
-        searchAdapter?.setNewData(ArrayList())
-        showSearchResults(false)
+        searchResults.clear()
+        searching = false
+        isEmpty = false
+        showingResults = false
         refreshSearchHistoryWords()
-    }
-
-    private fun setAggregateHotTitle() {
-        wordsSwitch?.text = "热门搜索"
-    }
-
-    private fun setNormalWordTitle() {
-        wordsSwitch?.text = "热门搜索"
     }
 
     private fun applySearchWordMode() {
         aggregateSearchMode = Hawk.get(HawkConfig.FAST_SEARCH_MODE, true)
-        if (!aggregateSearchModeInited) {
-            aggregateSearchModeInited = true
-            wordsSwitch?.text = "热门搜索"
-            wordsSwitch?.isClickable = false
-            mGridViewWord?.layoutManager = V7GridLayoutManager(this, if (ScreenUtils.isTv(this)) 3 else 2)
-            mGridViewWord?.isNestedScrollingEnabled = false
-            mGridViewWord?.setHasFixedSize(false)
-            mGridViewWord?.adapter = hotWordAdapter
+        if (aggregateSearchMode) {
+            showingResults = false
         }
-        showSearchResults(showingResults && !aggregateSearchMode)
         refreshSearchHistoryWords()
     }
 
     private fun restoreHotWords() {
-        setNormalWordTitle()
+        wordHeader = "热门搜索"
         val currentHots = hots
         if (!currentHots.isNullOrEmpty()) {
             setHotWordsData(currentHots)
@@ -399,76 +240,23 @@ class SearchScreen : ScreenController() {
 
     private fun updateSearchRemoteQr() {
         if (!ScreenUtils.isTv(this)) return
-        val addressView = findViewById<TextView>(R.id.tvAddress) ?: return
-        val qrView = findViewById<ImageView>(R.id.ivQRCode) ?: return
         ControlManager.get().startServer()
         val address = ControlManager.get().getAddress(false)
-        addressView.text = if (address.isNotEmpty()) {
-            "扫码或浏览器访问推送搜索\n$address"
-        } else {
-            "远程搜索服务启动中..."
-        }
+        remoteAddress = address
         if (address.isNotEmpty()) {
-            val size = resources.getDimensionPixelSize(R.dimen.vs_100).takeIf { it > 0 } ?: MobileSheets.dp(this, 88f)
-            qrView.setImageBitmap(QRCodeGen.generateBitmap(address, size, size))
+            remoteQrBitmap = QRCodeGen.generateBitmap(address, 220, 220)
         }
     }
 
-    private fun setHotWordsData(data: ArrayList<String>) {
-        hotWordAdapter?.setNewData(data)
+    private fun setHotWordsData(data: List<String>) {
+        hotWords.clear()
+        hotWords.addAll(data)
     }
 
     private fun refreshSearchHistoryWords() {
-        val grid = historyWordGrid ?: return
-        grid.post {
-            if (isFinishing) return@post
-            val history = Hawk.get(HawkConfig.SEARCH_HISTORY, ArrayList<String>())
-            grid.removeAllViews()
-            findViewById<View>(R.id.mobileSearchHistoryEmpty)?.visibility = if (history.isEmpty()) View.VISIBLE else View.GONE
-            tvHistoryClear?.visibility = if (history.isEmpty()) View.GONE else View.VISIBLE
-            val isTv = ScreenUtils.isTv(this)
-            val itemHeight = MobileSheets.dp(this, if (isTv) 40f else 48f)
-            val gap = MobileSheets.dp(this, 8f)
-            val padding = MobileSheets.dp(this, 12f)
-            val availableWidth = grid.width
-            if (availableWidth <= 0) return@post
-            var row: LinearLayout? = null
-            var rowWidth = 0
-            for (word in history) {
-                val item = TextView(this).apply {
-                    text = word
-                    isSingleLine = true
-                    ellipsize = TextUtils.TruncateAt.END
-                    gravity = Gravity.CENTER
-                    setTextColor(-0x19150e)
-                    textSize = 14f
-                    isFocusable = true
-                    isClickable = true
-                    setPadding(padding, 0, padding, 0)
-                    setBackgroundResource(R.drawable.mobile_surface)
-                }
-                item.measure(
-                    View.MeasureSpec.makeMeasureSpec(availableWidth, View.MeasureSpec.AT_MOST),
-                    View.MeasureSpec.makeMeasureSpec(itemHeight, View.MeasureSpec.EXACTLY)
-                )
-                val width = Math.min(availableWidth, Math.max(itemHeight, item.measuredWidth))
-                if (row == null || rowWidth + gap + width > availableWidth) {
-                    row = LinearLayout(this)
-                    val rowParams = GridLayout.LayoutParams().apply {
-                        this.width = -1
-                        this.height = -2
-                        bottomMargin = gap
-                    }
-                    grid.addView(row, rowParams)
-                    rowWidth = 0
-                }
-                val params = LinearLayout.LayoutParams(width, itemHeight)
-                if (rowWidth > 0) params.leftMargin = gap
-                row.addView(item, params)
-                rowWidth += width + params.leftMargin
-                item.setOnClickListener { startSearch(word) }
-            }
-        }
+        val history = Hawk.get(HawkConfig.SEARCH_HISTORY, ArrayList<String>())
+        historyWords.clear()
+        historyWords.addAll(history)
     }
 
     private fun initViewModel() {
@@ -476,15 +264,16 @@ class SearchScreen : ScreenController() {
         sourceViewModel?.listResult?.observe(this, Observer { data ->
             if (!folderLoading) return@Observer
             folderLoading = false
+            searching = false
             val movie = data?.movie
             val videoList = movie?.videoList
             if (data == null || movie == null || videoList == null) {
-                showEmpty()
+                isEmpty = true
                 return@Observer
             }
-            showSuccess()
-            mGridView?.visibility = View.VISIBLE
-            searchAdapter?.setNewData(videoList)
+            isEmpty = videoList.isEmpty()
+            searchResults.clear()
+            searchResults.addAll(videoList)
         })
     }
 
@@ -492,10 +281,9 @@ class SearchScreen : ScreenController() {
         pauseSearchTasks()
         hasKeyBoard = false
         if (TextUtils.equals("folder", video.tag)) {
-            val currentData = searchAdapter?.data ?: ArrayList()
-            folderHistory.add(ArrayList(currentData))
+            folderHistory.add(ArrayList(searchResults))
             folderLoading = true
-            showLoading()
+            searching = true
             sourceViewModel?.getList(video.sourceKey ?: "", video.id ?: "")
             return
         }
@@ -510,28 +298,37 @@ class SearchScreen : ScreenController() {
         jumpActivity(DetailScreen::class.java, bundle)
     }
 
+    private fun openSearchSourceFilter() {
+        val searchAbleSource = ApiConfig.get().getSearchSourceBeanList()
+        if (mSearchCheckboxDialog == null) {
+            mSearchCheckboxDialog = SearchCheckboxDialog(
+                this@SearchScreen,
+                searchAbleSource.toMutableList(),
+                mCheckSources
+            )
+        } else if (searchAbleSource.size != mSearchCheckboxDialog?.mSourceList?.size) {
+            mSearchCheckboxDialog?.mSourceList = searchAbleSource.toMutableList()
+        }
+        mSearchCheckboxDialog?.show()
+    }
+
     override fun onBackPressed() {
         if (folderHistory.isNotEmpty()) {
             folderLoading = false
+            searching = false
             val previous = folderHistory.removeAt(folderHistory.size - 1)
-            showSuccess()
-            mGridView?.visibility = View.VISIBLE
-            searchAdapter?.setNewData(previous)
+            isEmpty = previous.isEmpty()
+            searchResults.clear()
+            searchResults.addAll(previous)
             return
         }
         if (showingResults) {
             resetSearchResults()
-            if (ScreenUtils.isTv(this)) {
-                keyboard?.requestKeyboardFocus()
-            }
             return
         }
         super.onBackPressed()
     }
 
-    /**
-     * 拼音联想
-     */
     private fun loadRec(key: String) {
         OkGo.get<String>("https://tv.aiseet.atianqi.com/i-tvbin/qtv_video/search/get_search_smart_box")
             .params("format", "json")
@@ -543,8 +340,7 @@ class SearchScreen : ScreenController() {
                     try {
                         val hotsList = ArrayList<String>()
                         val result = response.body() ?: return
-                        val gson = Gson()
-                        val json = gson.fromJson(result, JsonElement::class.java)
+                        val json = Gson().fromJson(result, JsonElement::class.java)
                         val groupDataArr = json.asJsonObject
                             .get("data").asJsonObject
                             .get("search_data").asJsonObject
@@ -558,10 +354,9 @@ class SearchScreen : ScreenController() {
                                 .get("keyword_txt").asString
                             hotsList.add(keywordTxt.trim())
                         }
-                        if (isFinishing || isDestroyed || etSearch?.text.isNullOrEmpty()) return
-                        wordsSwitch?.text = "猜你想搜"
+                        if (isFinishing || isDestroyed || queryText.isEmpty()) return
+                        wordHeader = "猜你想搜"
                         setHotWordsData(hotsList)
-                        mGridViewWord?.smoothScrollToPosition(0)
                     } catch (th: Throwable) {
                         th.printStackTrace()
                     }
@@ -575,15 +370,15 @@ class SearchScreen : ScreenController() {
 
     private fun useDefaultHotWords() {
         val data = ArrayList<String>()
-        for (word in DEFAULT_HOT_WORDS) {
-            data.add(word)
-        }
+        data.addAll(DEFAULT_HOT_WORDS)
         cacheHotWords(data)
     }
 
     private fun cacheHotWords(data: ArrayList<String>) {
         hots = data
-        setHotWordsData(data)
+        if (queryText.isEmpty()) {
+            setHotWordsData(data)
+        }
     }
 
     private fun cleanHotWord(title: String?): String {
@@ -601,36 +396,29 @@ class SearchScreen : ScreenController() {
     private fun initData() {
         initCheckedSourcesForSearch()
         applySearchWordMode()
+        updateSearchRemoteQr()
         val intent = intent
         if (intent != null && intent.hasExtra("title")) {
             val title = intent.getStringExtra("title")
             intent.removeExtra("title")
             startSearch(title)
         }
-        if (aggregateSearchMode) {
-            setAggregateHotTitle()
-            refreshSearchHistoryWords()
-        } else {
-            setNormalWordTitle()
-        }
         val currentHots = hots
         if (currentHots != null && currentHots.isNotEmpty()) {
             setHotWordsData(currentHots)
             return
         }
-        if (hotWordsRequested) {
-            return
-        }
+        if (hotWordsRequested) return
         hotWordsRequested = true
         useDefaultHotWords()
-        // 加载热词
         OkGo.get<String>(HOT_SEARCH_URL)
             .headers("User-Agent", "Mozilla/5.0")
             .execute(object : AbsCallback<String>() {
                 override fun onSuccess(response: Response<String>) {
                     try {
                         val data = ArrayList<String>()
-                        val itemList = JsonParser.parseString(response.body() ?: "").asJsonObject.get("subjects").asJsonArray
+                        val itemList = JsonParser.parseString(response.body() ?: "")
+                            .asJsonObject.get("subjects").asJsonArray
                         for (ele in itemList) {
                             val obj = ele as JsonObject
                             if (obj.has("title")) {
@@ -685,20 +473,16 @@ class SearchScreen : ScreenController() {
 
     private fun search(title: String) {
         cancel()
-        if (remoteDialog != null) {
-            remoteDialog?.dismiss()
-            remoteDialog = null
-        }
-        showSearchResults(true)
-        showLoading()
-        etSearch?.setText(title)
-
-        //写入历史记录
+        remoteDialog?.dismiss()
+        remoteDialog = null
+        showingResults = true
+        searching = true
+        isEmpty = false
+        queryText = title
         HistoryHelper.setSearchHistory(title)
-
+        refreshSearchHistoryWords()
         this.searchTitle = title
-        mGridView?.visibility = View.INVISIBLE
-        searchAdapter?.setNewData(ArrayList())
+        searchResults.clear()
         searchResult()
     }
 
@@ -731,7 +515,7 @@ class SearchScreen : ScreenController() {
         } catch (th: Throwable) {
             th.printStackTrace()
         } finally {
-            searchAdapter?.setNewData(ArrayList())
+            searchResults.clear()
             allRunCount.set(0)
             pendingSearchKeys.clear()
             waitingSearchTasks.clear()
@@ -755,18 +539,15 @@ class SearchScreen : ScreenController() {
 
         val searchTasks = ArrayList<SearchTask>()
         for (bean in searchRequestList) {
-            if (!bean.isSearchable()) {
-                continue
-            }
+            if (!bean.isSearchable()) continue
             val checkSources = mCheckSources
-            if (checkSources != null && !checkSources.containsKey(bean.key)) {
-                continue
-            }
+            if (checkSources != null && !checkSources.containsKey(bean.key)) continue
             searchTasks.add(SearchTask(bean.key, searchTitle, currentSearchToken, isBlockingSearchSource(bean)))
         }
         if (searchTasks.isEmpty()) {
             Toast.makeText(mContext, "没有指定搜索源", Toast.LENGTH_SHORT).show()
-            showEmpty()
+            searching = false
+            isEmpty = true
             return
         }
         for (task in searchTasks) {
@@ -792,7 +573,7 @@ class SearchScreen : ScreenController() {
     }
 
     private fun shouldShowHighMatchResults(): Boolean {
-        if (showHighMatchResults || (searchAdapter?.data?.size ?: 0) > 0) return false
+        if (showHighMatchResults || searchResults.isNotEmpty()) return false
         val total = totalSearchCount.get()
         val threshold = Math.min(SEARCH_THREAD_COUNT, total)
         return threshold > 0 && total - allRunCount.get() >= threshold
@@ -800,29 +581,16 @@ class SearchScreen : ScreenController() {
 
     private fun addSearchResults(data: List<Movie.Video>?) {
         if (data.isNullOrEmpty()) return
-        if ((searchAdapter?.data?.size ?: 0) > 0) {
-            searchAdapter?.addData(data)
-        } else {
-            showSuccess()
-            mGridView?.visibility = View.VISIBLE
-            searchAdapter?.setNewData(data)
-            if (ScreenUtils.isTv(this) && keyboard?.hasFocus() != true) {
-                mGridView?.post {
-                    mGridView?.getChildAt(0)?.requestFocus() ?: mGridView?.requestFocus()
-                }
-            }
-        }
+        searching = false
+        isEmpty = false
+        searchResults.addAll(data)
     }
 
     private fun searchData(absXml: AbsXml?) {
-        if (!isCurrentSearchResult(absXml)) {
-            return
-        }
+        if (!isCurrentSearchResult(absXml)) return
         val sourceKey = absXml?.sourceKey ?: ""
         val token = absXml?.searchToken ?: ""
-        if (!markSearchFinished(sourceKey, token)) {
-            return
-        }
+        if (!markSearchFinished(sourceKey, token)) return
         releaseSearchSlotAndStartNext(sourceKey, token)
         val videoList = absXml?.movie?.videoList
         if (videoList != null && videoList.isNotEmpty()) {
@@ -838,41 +606,30 @@ class SearchScreen : ScreenController() {
                     exactData.add(video)
                 }
             }
-
             if (showHighMatchResults) {
                 addSearchResults(highData)
             } else if (exactData.isNotEmpty()) {
                 addSearchResults(exactData)
             }
         }
-
         if (shouldShowHighMatchResults()) {
             showHighMatchResults = true
             addSearchResults(ArrayList(highMatchVods))
         }
-
         finishSearchIfDone()
     }
 
     private fun putDetailFallbackCandidates(bundle: Bundle?, selectedVideo: Movie.Video?) {
-        if (bundle == null || selectedVideo == null || TextUtils.isEmpty(selectedVideo.name)) {
-            return
-        }
+        if (bundle == null || selectedVideo == null || TextUtils.isEmpty(selectedVideo.name)) return
         val title = selectedVideo.name?.trim() ?: ""
         val candidates = ArrayList<Movie.Video>()
         val keys = HashSet<String>()
         for (video in detailFallbackSearchResults) {
-            if (video == null || TextUtils.isEmpty(video.id)
-                || !TextUtils.equals(title, video.name?.trim() ?: "")
-            ) {
-                continue
-            }
+            if (TextUtils.isEmpty(video.id) || !TextUtils.equals(title, video.name?.trim() ?: "")) continue
             val key = (video.sourceKey ?: "") + "|" + video.id
             if (keys.add(key)) {
                 candidates.add(video)
-                if (candidates.size >= 20) {
-                    break
-                }
+                if (candidates.size >= 20) break
             }
         }
         if (candidates.isNotEmpty()) {
@@ -896,9 +653,7 @@ class SearchScreen : ScreenController() {
             if (!isCurrentSearchToken(searchToken)) return@schedule
             if (markSearchFinished(sourceKey, searchToken)) {
                 releaseSearchSlotAndStartNext(sourceKey, searchToken)
-                runOnUiThread {
-                    finishSearchIfDone()
-                }
+                runOnUiThread { finishSearchIfDone() }
             }
         }, SEARCH_SITE_TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)
     }
@@ -923,9 +678,7 @@ class SearchScreen : ScreenController() {
 
     private fun startNextSearchBatch(searchToken: String) {
         for (i in 0 until SEARCH_THREAD_COUNT) {
-            if (!startNextSearchTask(searchToken)) {
-                return
-            }
+            if (!startNextSearchTask(searchToken)) return
         }
     }
 
@@ -934,9 +687,7 @@ class SearchScreen : ScreenController() {
         val task = takeNextSearchTask(searchToken) ?: return false
         if (!submitSearchTask(task)) {
             startedSearchKeys.remove(task.sourceKey)
-            synchronized(waitingSearchTasks) {
-                waitingSearchTasks.add(0, task)
-            }
+            synchronized(waitingSearchTasks) { waitingSearchTasks.add(0, task) }
             return false
         }
         return true
@@ -956,9 +707,7 @@ class SearchScreen : ScreenController() {
     }
 
     private fun resumePausedSearches() {
-        if (!searchPaused) {
-            return
-        }
+        if (!searchPaused) return
         searchPaused = false
         val sourceKeys = getPendingSearchKeys()
         if (sourceKeys.isEmpty()) {
@@ -1014,12 +763,8 @@ class SearchScreen : ScreenController() {
     private fun markSearchFinished(sourceKey: String, searchToken: String): Boolean {
         if (!isCurrentSearchToken(searchToken)) return false
         synchronized(pendingSearchKeys) {
-            if (TextUtils.isEmpty(sourceKey)) {
-                return false
-            }
-            if (!pendingSearchKeys.remove(sourceKey)) {
-                return false
-            }
+            if (TextUtils.isEmpty(sourceKey)) return false
+            if (!pendingSearchKeys.remove(sourceKey)) return false
             allRunCount.set(pendingSearchKeys.size)
             return true
         }
@@ -1038,9 +783,7 @@ class SearchScreen : ScreenController() {
 
     private fun isSearchPending(sourceKey: String, searchToken: String): Boolean {
         if (!isCurrentSearchToken(searchToken) || TextUtils.isEmpty(sourceKey)) return false
-        synchronized(pendingSearchKeys) {
-            return pendingSearchKeys.contains(sourceKey)
-        }
+        synchronized(pendingSearchKeys) { return pendingSearchKeys.contains(sourceKey) }
     }
 
     private fun isBlockingSearchSource(bean: SourceBean?): Boolean {
@@ -1049,9 +792,7 @@ class SearchScreen : ScreenController() {
 
     private fun startFastSearchTasks(tasks: List<SearchTask>) {
         for (task in tasks) {
-            if (task.blocking) {
-                continue
-            }
+            if (task.blocking) continue
             if (startedSearchKeys.add(task.sourceKey)) {
                 submitDirectSearchTask(task)
             }
@@ -1072,16 +813,15 @@ class SearchScreen : ScreenController() {
     }
 
     private fun getPendingSearchKeys(): List<String> {
-        synchronized(pendingSearchKeys) {
-            return ArrayList(pendingSearchKeys)
-        }
+        synchronized(pendingSearchKeys) { return ArrayList(pendingSearchKeys) }
     }
 
     private fun finishSearchIfDone() {
         if (allRunCount.get() > 0) return
         searchPaused = false
-        if ((searchAdapter?.data?.size ?: 0) <= 0) {
-            showEmpty()
+        searching = false
+        if (searchResults.isEmpty()) {
+            isEmpty = true
         }
         cancel()
         if (searchTimeoutExecutor != null) {
@@ -1103,9 +843,7 @@ class SearchScreen : ScreenController() {
             } catch (th: Throwable) {
                 th.printStackTrace()
                 if (markSearchFinished(sourceKey, searchToken)) {
-                    runOnUiThread {
-                        finishSearchIfDone()
-                    }
+                    runOnUiThread { finishSearchIfDone() }
                 }
             }
         }
@@ -1134,11 +872,625 @@ class SearchScreen : ScreenController() {
         EventBus.getDefault().unregister(this)
     }
 
-    private fun hiddenImm() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        val windowToken = etSearch?.windowToken
-        if (imm != null && windowToken != null) {
-            imm.hideSoftInputFromWindow(windowToken, 0)
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun SearchScreenCompose() {
+        val isTv = ScreenUtils.isTv(this)
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val firstKeyFocus = remember { FocusRequester() }
+        val inputFocus = remember { FocusRequester() }
+
+        LaunchedEffect(isTv, showingResults) {
+            if (!showingResults) {
+                runCatching {
+                    if (isTv) firstKeyFocus.requestFocus() else inputFocus.requestFocus()
+                }
+            }
+        }
+
+        val onKeyTap: (String) -> Unit = { key ->
+            when (key) {
+                "远程搜索" -> {
+                    remoteDialog?.dismiss()
+                    remoteDialog = RemoteDialog(this@SearchScreen).also { it.show() }
+                }
+                "删除" -> {
+                    if (queryText.isNotEmpty()) {
+                        val next = queryText.dropLast(1)
+                        queryText = next
+                        if (next.isEmpty()) {
+                            if (showingResults) resetSearchResults()
+                            restoreHotWords()
+                        } else {
+                            loadRec(next)
+                        }
+                    } else if (showingResults) {
+                        resetSearchResults()
+                    }
+                }
+                else -> {
+                    val next = queryText + key
+                    queryText = next
+                    if (showingResults) showingResults = false
+                    loadRec(next)
+                }
+            }
+        }
+
+        if (isTv) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(FBoxColors.Bg)
+                    .padding(horizontal = 24.dp, vertical = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(22.dp)
+            ) {
+                // Left column: TV on-screen keyboard + QR push card
+                Column(
+                    modifier = Modifier
+                        .width(340.dp)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FBoxFocusableSurface(
+                            onClick = { onKeyTap("远程搜索") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .focusRequester(firstKeyFocus),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "远程搜索",
+                                color = FBoxColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        FBoxFocusableSurface(
+                            onClick = { onKeyTap("删除") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "删除",
+                                color = FBoxColors.Danger,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    // 6x6 A-Z, 1-9, 0 keypad
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        KEYBOARD_KEYS.chunked(6).forEach { rowKeys ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                rowKeys.forEach { k ->
+                                    FBoxFocusableSurface(
+                                        onClick = { onKeyTap(k) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(42.dp),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = k,
+                                            color = FBoxColors.TextPrimary,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    // QR push card
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(FBoxColors.Card)
+                            .border(1.dp, FBoxColors.Border, RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val qr = remoteQrBitmap
+                        if (qr != null && !qr.isRecycled) {
+                            Image(
+                                bitmap = qr.asImageBitmap(),
+                                contentDescription = "远程搜索二维码",
+                                modifier = Modifier
+                                    .size(82.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White)
+                                    .padding(4.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "手机扫码推送搜索",
+                                color = FBoxColors.TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = remoteAddress.ifEmpty { "远程搜索服务启动中..." },
+                                color = FBoxColors.TextSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Right column: Search bar + suggestions/results
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    SearchTopBar(
+                        isTv = true,
+                        query = queryText,
+                        inputFocus = inputFocus,
+                        onQueryChange = { next ->
+                            queryText = next
+                            if (next.isEmpty()) restoreHotWords() else loadRec(next)
+                        },
+                        onSearch = {
+                            keyboardController?.hide()
+                            startSearch(queryText)
+                        },
+                        onClear = {
+                            resetSearchResults()
+                            queryText = ""
+                            restoreHotWords()
+                        },
+                        onBack = { onBackPressed() },
+                        onFilterSources = { openSearchSourceFilter() }
+                    )
+
+                    SearchMainContent(isTv = true)
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(FBoxColors.Bg)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                SearchTopBar(
+                    isTv = false,
+                    query = queryText,
+                    inputFocus = inputFocus,
+                    onQueryChange = { next ->
+                        queryText = next
+                        if (next.isEmpty()) restoreHotWords() else loadRec(next)
+                    },
+                    onSearch = {
+                        keyboardController?.hide()
+                        startSearch(queryText)
+                    },
+                    onClear = {
+                        resetSearchResults()
+                        queryText = ""
+                        restoreHotWords()
+                    },
+                    onBack = { onBackPressed() },
+                    onFilterSources = { openSearchSourceFilter() }
+                )
+
+                SearchMainContent(isTv = false)
+            }
+        }
+    }
+
+    @Composable
+    private fun SearchTopBar(
+        isTv: Boolean,
+        query: String,
+        inputFocus: FocusRequester,
+        onQueryChange: (String) -> Unit,
+        onSearch: () -> Unit,
+        onClear: () -> Unit,
+        onBack: () -> Unit,
+        onFilterSources: () -> Unit
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (!isTv) {
+                FBoxFocusableSurface(
+                    onClick = onBack,
+                    modifier = Modifier.size(44.dp),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(text = "←", color = FBoxColors.TextPrimary, fontSize = 18.sp)
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(FBoxColors.Surface)
+                    .border(1.dp, FBoxColors.Border, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "输入片名、主演或首字母搜索",
+                        color = FBoxColors.TextSecondary,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = FBoxColors.TextPrimary,
+                        fontSize = 15.sp
+                    ),
+                    cursorBrush = SolidColor(FBoxColors.BorderFocused),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(inputFocus)
+                )
+            }
+
+            if (query.isNotEmpty()) {
+                FBoxFocusableSurface(
+                    onClick = onClear,
+                    modifier = Modifier.height(44.dp),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "清空",
+                        color = FBoxColors.TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                }
+            }
+
+            FBoxFocusableSurface(
+                onClick = onSearch,
+                selected = true,
+                modifier = Modifier.height(44.dp),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(
+                    text = "搜索",
+                    color = FBoxColors.TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+
+            FBoxFocusableSurface(
+                onClick = onFilterSources,
+                modifier = Modifier.height(44.dp),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(
+                    text = "搜索源",
+                    color = FBoxColors.TextPrimary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+            }
+        }
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun SearchMainContent(isTv: Boolean) {
+        if (showingResults && !aggregateSearchMode) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                when {
+                    searching && searchResults.isEmpty() -> {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(color = FBoxColors.BorderFocused)
+                            Text("正在搜索...", color = FBoxColors.TextSecondary, fontSize = 14.sp)
+                        }
+                    }
+                    isEmpty && searchResults.isEmpty() -> {
+                        Text(
+                            text = "未找到相关影片",
+                            color = FBoxColors.TextSecondary,
+                            fontSize = 15.sp,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+                    else -> {
+                        val isPosterMode = Hawk.get(HawkConfig.SEARCH_VIEW, 0) != 0
+                        if (!isPosterMode) {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(bottom = 24.dp)
+                            ) {
+                                items(searchResults, key = { "${it.sourceKey}|${it.id}|${it.name}" }) { video ->
+                                    SearchResultListRow(video = video, onClick = { openSearchVideo(video) })
+                                }
+                            }
+                        } else {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(if (isTv) 4 else 3),
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(bottom = 24.dp)
+                            ) {
+                                items(searchResults, key = { "${it.sourceKey}|${it.id}|${it.name}" }) { video ->
+                                    SearchResultPosterCard(video = video, onClick = { openSearchVideo(video) })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // History section
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "搜索历史",
+                            color = FBoxColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (historyWords.isNotEmpty()) {
+                            FBoxFocusableSurface(
+                                onClick = {
+                                    HistoryHelper.clearSearchHistory()
+                                    refreshSearchHistoryWords()
+                                    Toast.makeText(mContext, "已清空搜索历史", Toast.LENGTH_SHORT).show()
+                                },
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "清空",
+                                    color = FBoxColors.Danger,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (historyWords.isEmpty()) {
+                        Text(
+                            text = "暂无搜索历史",
+                            color = FBoxColors.TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            historyWords.forEach { word ->
+                                FBoxFocusableSurface(
+                                    onClick = { startSearch(word) },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(
+                                        text = word,
+                                        color = FBoxColors.TextPrimary,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Hot / Suggested words section
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = wordHeader,
+                        color = FBoxColors.TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    val cols = if (isTv) 3 else 2
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        hotWords.chunked(cols).forEach { rowWords ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowWords.forEach { word ->
+                                    FBoxFocusableSurface(
+                                        onClick = { startSearch(word) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(42.dp),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text(
+                                            text = word,
+                                            color = FBoxColors.TextPrimary,
+                                            fontSize = 14.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 12.dp)
+                                        )
+                                    }
+                                }
+                                repeat(cols - rowWords.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SearchResultListRow(
+    video: Movie.Video,
+    onClick: () -> Unit
+) {
+    val sourceName = remember(video.sourceKey) {
+        ApiConfig.get().getSource(video.sourceKey)?.name ?: ""
+    }
+    val subtitle = remember(sourceName, video.type, video.note) {
+        listOfNotNull(
+            sourceName.takeIf { it.isNotEmpty() },
+            video.type?.takeIf { it.isNotEmpty() },
+            video.note?.takeIf { it.isNotEmpty() }
+        ).joinToString(" · ")
+    }
+    FBoxFocusableSurface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = video.name ?: "",
+                color = FBoxColors.TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    text = subtitle,
+                    color = FBoxColors.TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SearchResultPosterCard(
+    video: Movie.Video,
+    onClick: () -> Unit
+) {
+    val sourceName = remember(video.sourceKey) {
+        ApiConfig.get().getSource(video.sourceKey)?.name ?: ""
+    }
+    FBoxFocusableSurface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.75f)
+            ) {
+                FBoxPosterImage(
+                    url = video.pic,
+                    title = video.name,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (sourceName.isNotEmpty()) {
+                    Text(
+                        text = sourceName,
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(FBoxColors.BadgeBg)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                val note = video.note?.trim()
+                if (!note.isNullOrEmpty()) {
+                    Text(
+                        text = note,
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(FBoxColors.BadgeBg)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text(
+                text = video.name ?: "",
+                color = FBoxColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+            )
         }
     }
 }
